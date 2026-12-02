@@ -4,7 +4,7 @@ Xodim botdagi **📍 Yo'qlama** tugmasini bosadi va bot ichida kichik oyna (Mini
 
 1. **Joylashuv** — xodim filialdan **500 m** ichida turibdimi;
 2. **Yuz** — oldindan ro'yxatdan o'tkazilgan yuzga mosmi;
-3. **Jonlilik** — xodim ko'zini yumib ochadi, shuning uchun telefonda rasm ko'rsatib aldab bo'lmaydi;
+3. **Jonlilik** — xodim boshini biroz yonga burib qaytaradi, shuning uchun rasm ko'rsatib aldab bo'lmaydi;
 4. **Telegram akkaunt** — har bir xodim o'z akkauntiga bog'langan.
 
 Hammasi to'g'ri chiqsa, «Keldi 08:57» yoki «Ketdi 18:03» deb yoziladi.
@@ -13,7 +13,7 @@ Admin uchun bot quyidagilarni beradi:
 
 - **📊 Bugungi holat** — kim soat nechada keldi va ketdi;
 - **📄 Oylik hisobot** — Excel fayl: umumiy (kelgan kunlar, jami soat), kunlik jadval va batafsil ro'yxat;
-- **👥 Xodimlar** — ismni o'zgartirish, yuzni qayta olish, bloklash, o'chirish;
+- **👥 Xodimlar** — yo'qlamani tahrirlash, ismni o'zgartirish, yuzni qayta olish, bloklash, o'chirish;
 - **🏢 Filiallar** — filial qo'shish yoki o'chirish (joylashuvi bilan).
 
 Ish vaqti va kechikish tushunchasi yo'q: ustozlar har xil vaqtda keladi, tizim faqat kelgan va ketgan vaqtni yozadi.
@@ -59,9 +59,17 @@ Papkani yangi GitHub repoga yuklang. `.env` faylini **yuklamang**.
 ## 5. Xodim ro'yxatdan o'tishi
 
 1. Xodim `/start` bosadi → telefon raqamini yuboradi → ism-familiyasini yozadi.
-2. **📸 Yuzni ro'yxatdan o'tkazish** tugmasini bosadi → kameraga qaraydi → ko'zini yumib ochadi.
+2. **📸 Yuzni ro'yxatdan o'tkazish** tugmasini bosadi → kameraga qaraydi → boshini biroz yonga burib qaytaradi.
 3. Adminga xodimning rasmi bilan **✅ Tasdiqlash / ❌ Rad etish** tugmalari keladi.
 4. Tasdiqlangandan keyin xodim har kuni **📍 Yo'qlama → ✅ Keldim / 🏁 Ketdim** ni bosadi.
+
+## Yo'qlamani tahrirlash (faqat admin)
+
+**👥 Xodimlar** → xodim → **🕘 Yo'qlamani tahrirlash** → kun (oxirgi 7 kun yoki «📅 Boshqa sana»).
+Keldi/ketdi vaqtini o'zgartirish, belgilanmagan kunni qo'shish yoki yozuvni o'chirish mumkin. Xodimga xabar bormaydi.
+
+Har bir o'zgarish jurnalga yoziladi (kim, qachon, eski va yangi qiymat). Excel hisobotda tahrirlangan kunlar
+binafsha rangda, «O'zgarishlar» varag'ida esa to'liq jurnal ko'rinadi.
 
 ## Qo'shimcha sozlamalar
 
@@ -76,7 +84,7 @@ Papkani yangi GitHub repoga yuklang. `.env` faylini **yuklamang**.
 - **Yozma rozilik.** Yuz ma'lumoti biometrik shaxsiy ma'lumot hisoblanadi, shuning uchun har bir xodimdan yozma rozilik oling.
   Serverda yuz rasmi saqlanmaydi, faqat 128 ta sondan iborat «yuz izi» saqlanadi. Rasm faqat adminga Telegram orqali yuboriladi.
 - **Aldash ehtimoli.** Soxta GPS dasturlari va boshqa telefonda qo'yilgan video bilan aldashga urinish mumkin.
-  Yuz, joylashuv va ko'z yumish birga tekshirilgani uchun bu ancha qiyin. Qo'shimcha nazorat kerak bo'lsa `PHOTO_ALL=1` qiling.
+  Yuz, joylashuv va bosh burish birga tekshirilgani uchun bu ancha qiyin. Qo'shimcha nazorat kerak bo'lsa `PHOTO_ALL=1` qiling.
 - **Internet.** Mini App yuzni aniqlash modelini (~7 MB) birinchi marta internetdan yuklaydi, keyin telefon uni keshda saqlaydi.
 - **Joylashuv tekshiruvi.** Telegram'ning yangi versiyalarida joylashuv Telegram orqali olinadi, eskilarida esa telefon brauzeri orqali.
 

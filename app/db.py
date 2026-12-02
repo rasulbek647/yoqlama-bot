@@ -35,7 +35,20 @@ CREATE TABLE IF NOT EXISTS attendance (
     out_time    TEXT,
     out_branch  INTEGER,
     out_dist    INTEGER,
+    edited      INTEGER NOT NULL DEFAULT 0, -- admin qo'lda o'zgartirgan bo'lsa 1
     UNIQUE (staff_id, day)
+);
+CREATE TABLE IF NOT EXISTS edits (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    staff_id    INTEGER,
+    staff_name  TEXT,
+    day         TEXT NOT NULL,
+    action      TEXT NOT NULL,             -- keldi | ketdi | qo'shildi | o'chirildi
+    old_value   TEXT,
+    new_value   TEXT,
+    admin_id    INTEGER,
+    admin_name  TEXT,
+    at          TEXT NOT NULL              -- 'YYYY-MM-DD HH:MM' (Toshkent vaqti)
 );
 """
 
@@ -60,6 +73,10 @@ def tx():
 def init() -> None:
     with tx() as c:
         c.executescript(SCHEMA)
+        # Eski bazani yangilash: 'edited' ustuni oldingi versiyada yo'q edi
+        cols = {r["name"] for r in c.execute("PRAGMA table_info(attendance)").fetchall()}
+        if "edited" not in cols:
+            c.execute("ALTER TABLE attendance ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
 
 
 # ---------- Filiallar ----------
@@ -190,3 +207,57 @@ def month_records(prefix: str) -> list[sqlite3.Row]:
                WHERE a.day LIKE ? ORDER BY a.day""",
             (prefix + "-%",),
         ).fetchall()
+
+
+# ---------- Admin tahriri ----------
+def recent_records(staff_id: int, days: list[str]) -> dict[str, sqlite3.Row]:
+    if not days:
+        return {}
+    with tx() as c:
+        rows = c.execute(
+            f"SELECT * FROM attendance WHERE staff_id=? AND day IN ({','.join('?' * len(days))})",
+            (staff_id, *days),
+        ).fetchall()
+    return {r["day"]: r for r in rows}
+
+
+def admin_set_time(staff_id: int, day: str, field: str, time_: str) -> None:
+    """field: 'in_time' yoki 'out_time'. Yozuv bo'lmasa yaratadi."""
+    assert field in ("in_time", "out_time")
+    with tx() as c:
+        row = c.execute("SELECT id FROM attendance WHERE staff_id=? AND day=?", (staff_id, day)).fetchone()
+        if row:
+            c.execute(f"UPDATE attendance SET {field}=?, edited=1 WHERE id=?", (time_, row["id"]))
+        else:
+            c.execute(
+                f"INSERT INTO attendance(staff_id, day, {field}, edited) VALUES (?,?,?,1)",
+                (staff_id, day, time_),
+            )
+
+
+def admin_add_day(staff_id: int, day: str, in_time: str, out_time: str | None) -> None:
+    with tx() as c:
+        c.execute(
+            "INSERT INTO attendance(staff_id, day, in_time, out_time, edited) VALUES (?,?,?,?,1)",
+            (staff_id, day, in_time, out_time),
+        )
+
+
+def admin_delete_day(staff_id: int, day: str) -> None:
+    with tx() as c:
+        c.execute("DELETE FROM attendance WHERE staff_id=? AND day=?", (staff_id, day))
+
+
+def log_edit(staff_id: int, staff_name: str, day: str, action: str, old: str | None, new: str | None,
+             admin_id: int, admin_name: str, at: str) -> None:
+    with tx() as c:
+        c.execute(
+            """INSERT INTO edits(staff_id, staff_name, day, action, old_value, new_value, admin_id, admin_name, at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (staff_id, staff_name, day, action, old, new, admin_id, admin_name, at),
+        )
+
+
+def month_edits(prefix: str) -> list[sqlite3.Row]:
+    with tx() as c:
+        return c.execute("SELECT * FROM edits WHERE day LIKE ? ORDER BY at", (prefix + "-%",)).fetchall()

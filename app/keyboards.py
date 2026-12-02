@@ -71,6 +71,7 @@ def staff_card_kb(staff_id: int, status: str) -> InlineKeyboardMarkup:
     )
     return InlineKeyboardMarkup(
         inline_keyboard=[
+            [InlineKeyboardButton(text="🕘 Yo'qlamani tahrirlash", callback_data=f"ed:{staff_id}")],
             [InlineKeyboardButton(text="✏️ Ismni o'zgartirish", callback_data=f"name:{staff_id}")],
             [InlineKeyboardButton(text="🔄 Yuzni qayta olish", callback_data=f"reface:{staff_id}")],
             [block, InlineKeyboardButton(text="🗑 O'chirish", callback_data=f"del:{staff_id}")],
@@ -104,3 +105,31 @@ def location_request() -> ReplyKeyboardMarkup:
         ],
         resize_keyboard=True,
     )
+
+
+def edit_days_kb(staff_id: int, days: list[tuple[str, str]]) -> InlineKeyboardMarkup:
+    """days: [(YYYY-MM-DD, tugma matni), ...]"""
+    rows = [[InlineKeyboardButton(text=label, callback_data=f"edd:{staff_id}:{day}")] for day, label in days]
+    rows.append([InlineKeyboardButton(text="📅 Boshqa sana", callback_data=f"eddate:{staff_id}")])
+    rows.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data=f"st:{staff_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def edit_day_kb(staff_id: int, day: str, has_record: bool) -> InlineKeyboardMarkup:
+    if has_record:
+        rows = [
+            [InlineKeyboardButton(text="🟢 Keldi vaqtini o'zgartirish", callback_data=f"edin:{staff_id}:{day}")],
+            [InlineKeyboardButton(text="🔴 Ketdi vaqtini o'zgartirish", callback_data=f"edout:{staff_id}:{day}")],
+            [InlineKeyboardButton(text="🗑 Kunni o'chirish", callback_data=f"eddel:{staff_id}:{day}")],
+        ]
+    else:
+        rows = [[InlineKeyboardButton(text="➕ Kun qo'shish", callback_data=f"edadd:{staff_id}:{day}")]]
+    rows.append([InlineKeyboardButton(text="⬅️ Kunlar ro'yxati", callback_data=f"ed:{staff_id}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def edit_del_confirm_kb(staff_id: int, day: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="Ha, o'chirilsin", callback_data=f"eddelok:{staff_id}:{day}"),
+        InlineKeyboardButton(text="Yo'q", callback_data=f"edd:{staff_id}:{day}"),
+    ]])
