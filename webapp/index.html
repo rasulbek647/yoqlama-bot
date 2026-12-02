@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Yo'qlama</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1/dist/face-api.js"></script>
+  <link rel="stylesheet" href="/static/style.css?v=1" />
+</head>
+<body>
+  <main id="app">
+    <!-- Yuklanish -->
+    <section id="s-loading" class="screen active">
+      <div class="spinner"></div>
+      <p class="muted">Yuklanmoqda...</p>
+    </section>
+
+    <!-- Xabar (xato / kutish / natija) -->
+    <section id="s-message" class="screen">
+      <div id="msg-icon" class="big-icon">ℹ️</div>
+      <h2 id="msg-title"></h2>
+      <p id="msg-text" class="muted"></p>
+      <button id="msg-btn" class="btn" hidden></button>
+    </section>
+
+    <!-- Asosiy: Keldim / Ketdim -->
+    <section id="s-main" class="screen">
+      <p class="muted" id="hello"></p>
+      <div class="clock" id="clock">--:--</div>
+      <p class="muted" id="date"></p>
+      <div class="today">
+        <div><span class="muted">Keldi</span><b id="t-in">—</b></div>
+        <div><span class="muted">Ketdi</span><b id="t-out">—</b></div>
+      </div>
+      <button id="btn-in" class="btn btn-big btn-green">✅ Keldim</button>
+      <button id="btn-out" class="btn btn-big btn-red">🏁 Ketdim</button>
+      <p class="hint" id="radius-hint"></p>
+    </section>
+
+    <!-- Yuzni ro'yxatdan o'tkazish -->
+    <section id="s-enroll" class="screen">
+      <div class="big-icon">🙂</div>
+      <h2>Yuzni ro'yxatdan o'tkazish</h2>
+      <ul class="tips">
+        <li>Yorug' joyda turing, orqangizda yorug' deraza bo'lmasin</li>
+        <li>Ko'zoynak va bosh kiyimni yechib turing</li>
+        <li>Telefonni yuzingiz ro'parasida ushlang</li>
+        <li>So'ralganda ko'zingizni bir marta yumib oching</li>
+      </ul>
+      <button id="btn-enroll" class="btn btn-big btn-green">📸 Boshlash</button>
+    </section>
+
+    <!-- Kamera -->
+    <section id="s-camera" class="screen">
+      <div class="cam-wrap">
+        <video id="video" autoplay playsinline muted></video>
+        <div id="ring" class="ring"></div>
+      </div>
+      <h3 id="cam-step">Kamera ochilmoqda...</h3>
+      <div class="progress"><div id="cam-progress"></div></div>
+      <p class="muted" id="cam-sub"></p>
+      <button id="btn-cancel" class="btn btn-ghost">Bekor qilish</button>
+    </section>
+  </main>
+  <canvas id="snap" hidden></canvas>
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>

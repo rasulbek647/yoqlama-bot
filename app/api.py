@@ -1,0 +1,203 @@
+"""Mini App uchun HTTP API (aiohttp)."""
+import base64
+import html
+import logging
+from pathlib import Path
+
+from aiohttp import web
+
+from . import config, db, keyboards, notify
+from .utils import (
+    best_face_distance,
+    face_distance,
+    nearest_branch,
+    now,
+    valid_descriptor,
+    validate_init_data,
+)
+
+log = logging.getLogger(__name__)
+WEBAPP_DIR = Path(__file__).resolve().parent.parent / "webapp"
+MAX_PHOTO_BYTES = 400_000
+
+
+def _err(msg: str, status: int = 400) -> web.Response:
+    return web.json_response({"ok": False, "error": msg}, status=status)
+
+
+def _decode_photo(data_url: str | None) -> bytes | None:
+    if not data_url or not isinstance(data_url, str) or "," not in data_url:
+        return None
+    try:
+        raw = base64.b64decode(data_url.split(",", 1)[1], validate=True)
+    except (ValueError, TypeError):
+        return None
+    if len(raw) > MAX_PHOTO_BYTES or not raw.startswith(b"\xff\xd8"):  # faqat JPEG
+        return None
+    return raw
+
+
+async def _auth(request: web.Request):
+    """Body'ni o'qiydi va Telegram imzosini tekshiradi."""
+    try:
+        body = await request.json()
+    except Exception:
+        return None, None
+    user = validate_init_data(body.get("initData", ""), config.BOT_TOKEN)
+    return user, body
+
+
+def _staff_state(staff) -> str:
+    if staff is None:
+        return "unregistered"
+    if staff["status"] == "blocked":
+        return "blocked"
+    if not db.get_faces(staff["id"]):
+        return "need_face"
+    if staff["status"] == "pending":
+        return "pending"
+    return "active"
+
+
+# ---------- /api/me ----------
+async def me(request: web.Request) -> web.Response:
+    user, _ = await _auth(request)
+    if not user:
+        return _err("Telegram orqali oching", 401)
+    staff = db.get_staff_by_tg(user["id"])
+    state = _staff_state(staff)
+    resp = {"ok": True, "state": state, "radius": config.RADIUS_M}
+    if staff:
+        resp["name"] = staff["full_name"]
+        rec = db.get_attendance(staff["id"], now().strftime("%Y-%m-%d"))
+        resp["today"] = {
+            "in": rec["in_time"][:5] if rec and rec["in_time"] else None,
+            "out": rec["out_time"][:5] if rec and rec["out_time"] else None,
+        }
+    return web.json_response(resp)
+
+
+# ---------- /api/enroll ----------
+async def enroll(request: web.Request) -> web.Response:
+    user, body = await _auth(request)
+    if not user:
+        return _err("Telegram orqali oching", 401)
+    staff = db.get_staff_by_tg(user["id"])
+    state = _staff_state(staff)
+    if state == "unregistered":
+        return _err("Avval botda /start bosib ro'yxatdan o'ting")
+    if state != "need_face":
+        return _err("Yuz allaqachon olingan. Qayta olish uchun adminga murojaat qiling")
+
+    descs = body.get("descriptors")
+    if not isinstance(descs, list) or not (3 <= len(descs) <= 6) or not all(valid_descriptor(d) for d in descs):
+        return _err("Yuz ma'lumoti noto'g'ri, qaytadan urinib ko'ring")
+    # Hamma rasmlar bitta odamniki ekanini tekshiramiz
+    for i in range(len(descs)):
+        for j in range(i + 1, len(descs)):
+            if face_distance(descs[i], descs[j]) > 0.45:
+                return _err("Rasmlar bir-biriga mos kelmadi. Yorug' joyda, kameraga to'g'ri qarab qaytadan urining")
+
+    db.replace_faces(staff["id"], descs)
+    db.set_status(staff["id"], "pending")
+    photo = _decode_photo(body.get("photo"))
+    text = (
+        f"🆕 <b>Yangi xodim yuzini ro'yxatdan o'tkazdi</b>\n"
+        f"👤 {html.escape(staff['full_name'])}\n"
+        f"📱 {html.escape(staff['phone'] or '-')}\n"
+        f"🆔 <code>{staff['tg_id']}</code>\n\nRasm shu odamnikimi? Tasdiqlang."
+    )
+    await notify.to_admins(text, photo=photo, reply_markup=keyboards.approve_kb(staff["id"]))
+    return web.json_response({"ok": True, "message": "Yuzingiz saqlandi. Admin tasdiqlashini kuting."})
+
+
+# ---------- /api/mark ----------
+async def mark(request: web.Request) -> web.Response:
+    user, body = await _auth(request)
+    if not user:
+        return _err("Telegram orqali oching", 401)
+    staff = db.get_staff_by_tg(user["id"])
+    state = _staff_state(staff)
+    if state != "active":
+        return _err({
+            "unregistered": "Avval botda /start bosib ro'yxatdan o'ting",
+            "blocked": "Siz bloklangansiz. Adminga murojaat qiling",
+            "need_face": "Avval yuzingizni ro'yxatdan o'tkazing",
+            "pending": "Admin hali tasdiqlamadi",
+        }[state])
+
+    kind = body.get("type")
+    if kind not in ("in", "out"):
+        return _err("Noto'g'ri so'rov")
+
+    # 1) Yuz
+    desc = body.get("descriptor")
+    if not valid_descriptor(desc):
+        return _err("Yuz aniqlanmadi, qaytadan urinib ko'ring")
+    dist_face = best_face_distance(desc, db.get_faces(staff["id"]))
+    if dist_face > config.FACE_THRESHOLD:
+        log.info("Yuz mos emas: staff=%s dist=%.3f", staff["id"], dist_face)
+        return _err("❌ Yuz mos kelmadi. Yorug' joyda, kameraga to'g'ri qarab qaytadan urining")
+
+    # 2) Joylashuv
+    try:
+        lat, lon = float(body.get("lat")), float(body.get("lon"))
+    except (TypeError, ValueError):
+        return _err("Joylashuv olinmadi. Telefonda GPS'ni yoqing")
+    acc = body.get("acc")
+    if isinstance(acc, (int, float)) and acc > 1000:
+        return _err("GPS aniqligi juda past. Ochiq joyga chiqib, GPS'ni yoqib qayta urining")
+    branches = db.list_branches()
+    if not branches:
+        return _err("Hali filiallar qo'shilmagan. Adminga ayting")
+    branch, dist_m = nearest_branch(lat, lon, branches)
+    if dist_m > config.RADIUS_M:
+        return _err(
+            f"📍 Siz eng yaqin filialdan ({branch['name']}) {int(dist_m)} m uzoqdasiz. "
+            f"Yo'qlama faqat {config.RADIUS_M} m ichida qilinadi"
+        )
+
+    # 3) Yozish
+    t = now()
+    day, time_s = t.strftime("%Y-%m-%d"), t.strftime("%H:%M:%S")
+    rec = db.get_attendance(staff["id"], day)
+    photo = _decode_photo(body.get("photo"))
+    name = html.escape(staff["full_name"])
+    bname = html.escape(branch["name"])
+
+    if kind == "in":
+        if rec and rec["in_time"]:
+            return _err(f"Siz bugun {rec['in_time'][:5]} da kelganingizni belgilagansiz")
+        db.mark_in(staff["id"], day, time_s, branch["id"], int(dist_m))
+        if config.PHOTO_ALL:
+            await notify.to_admins(f"✅ <b>{name}</b> keldi — {time_s[:5]}\n🏢 {bname}", photo=photo)
+        msg = f"✅ Keldingiz: {time_s[:5]}. Ishingizga omad!"
+        return web.json_response({"ok": True, "message": msg, "time": time_s[:5]})
+
+    # kind == "out"
+    if not rec or not rec["in_time"]:
+        return _err("Bugun kelganingiz belgilanmagan. Avval «Keldim» ni bosing")
+    db.mark_out(staff["id"], day, time_s, branch["id"], int(dist_m))
+    if config.PHOTO_ALL:
+        await notify.to_admins(f"🏁 <b>{name}</b> ketdi — {time_s[:5]}\n🏢 {bname}", photo=photo)
+    return web.json_response({"ok": True, "message": f"🏁 Ketdingiz: {time_s[:5]}. Xayr!", "time": time_s[:5]})
+
+
+# ---------- Statik fayllar ----------
+async def index(_request: web.Request) -> web.FileResponse:
+    return web.FileResponse(WEBAPP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+async def health(_request: web.Request) -> web.Response:
+    return web.Response(text="ok")
+
+
+def build_app() -> web.Application:
+    app = web.Application(client_max_size=2 * 1024 * 1024)
+    app.router.add_get("/", index)
+    app.router.add_get("/health", health)
+    app.router.add_post("/api/me", me)
+    app.router.add_post("/api/enroll", enroll)
+    app.router.add_post("/api/mark", mark)
+    app.router.add_static("/static/", WEBAPP_DIR, show_index=False)
+    return app
