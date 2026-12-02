@@ -1,6 +1,6 @@
 /* Xodimlar yo'qlamasi — Telegram Mini App
  * 1) Joylashuv (Telegram LocationManager yoki brauzer GPS)
- * 2) Kamera + yuzni aniqlash (face-api.js) + ko'z yumish tekshiruvi (jonlilik)
+ * 2) Kamera + yuzni aniqlash (face-api.js) + bosh burish tekshiruvi (jonlilik)
  * 3) Serverga yuz "izi" (128 son), joylashuv va kichik rasm yuboriladi — tekshiruv serverda.
  */
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -149,10 +149,22 @@ function loadModels() {
   return modelsPromise;
 }
 
-const pdist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-// Ko'z ochiqlik koeffitsienti (Eye Aspect Ratio): ko'z yumilganda keskin kamayadi
-const ear = (e) => (pdist(e[1], e[5]) + pdist(e[2], e[4])) / (2 * pdist(e[0], e[3]));
 const median = (arr) => { const s = [...arr].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+const center = (pts) => ({
+  x: pts.reduce((a, p) => a + p.x, 0) / pts.length,
+  y: pts.reduce((a, p) => a + p.y, 0) / pts.length,
+});
+// Bosh burilishi: burun uchi ikki ko'z o'rtasining qayerida turibdi.
+// To'g'ri qaralganda ~0.5, bosh yonga burilganda 0.5 dan uzoqlashadi.
+// Tekis rasmni (qog'oz yoki ekran) bunday "burib" bo'lmaydi.
+function yaw(lm) {
+  const l = center(lm.getLeftEye());
+  const r = center(lm.getRightEye());
+  const nose = lm.getNose()[3]; // burun uchi
+  return (nose.x - l.x) / (r.x - l.x || 1);
+}
+const TURN_NEED = 0.15; // qancha burilishi kerak
+const FRONT_OK = 0.07;  // markazga qaytdi deb hisoblash chegarasi
 
 function setStep(title, sub, pct) {
   $("cam-step").textContent = title;
@@ -206,15 +218,16 @@ async function captureFace(count) {
     throw new Error("Yuzni aniqlash dasturi yuklanmadi. Internetni tekshirib qayta urining.");
   }
 
-  const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+  const opts = new faceapi.TinyFaceDetectorOptions({ inputSize: 416, scoreThreshold: 0.4 });
   let phase = "look";
-  const openEars = [];
-  let baseline = 0;
-  let closedSeen = false;
+  const frontYaws = [];
+  let base = 0.5;
+  let turned = false;
   let phaseStart = Date.now();
   const started = Date.now();
   const descriptors = [];
   let photo = null;
+  const TURN_TEXT = "↔️ Boshingizni sekin bir tomonga burib, qaytaring";
 
   try {
     while (true) {
@@ -228,43 +241,51 @@ async function captureFace(count) {
 
       if (!det) {
         ring("warn");
-        setStep(phase === "blink" ? "👁 Ko'zingizni 1 soniya yumib, oching" : "Kameraga qarang", "Yuz ko'rinmayapti");
+        setStep(phase === "turn" ? TURN_TEXT : "Kameraga qarang", "Yuz ko'rinmayapti");
         await sleep(60);
         continue;
       }
-      if (det.detection.box.width < video.videoWidth * 0.25) {
+      if (det.detection.box.width < video.videoWidth * 0.22) {
         ring("warn");
-        setStep("Yaqinroq keling", "Telefonni yuzingizga yaqinroq tuting");
+        setStep("Yaqinroq keling", "Kamerani yuzingizga yaqinroq tuting");
         await sleep(60);
         continue;
       }
       ring("ok");
-      const lm = det.landmarks;
-      const e = (ear(lm.getLeftEye()) + ear(lm.getRightEye())) / 2;
+      const y = yaw(det.landmarks);
 
       if (phase === "look") {
-        setStep("Kameraga to'g'ri qarang", "", 15 + openEars.length * 3);
-        openEars.push(e);
-        if (openEars.length >= 6) {
-          baseline = median(openEars);
-          phase = "blink";
-          phaseStart = Date.now();
-          haptic("success");
+        if (Math.abs(y - 0.5) > 0.15) {
+          setStep("Kameraga to'g'ri qarang", "", 15);
+          frontYaws.length = 0;
+        } else {
+          frontYaws.push(y);
+          setStep("Kameraga to'g'ri qarang", "", 15 + frontYaws.length * 4);
+          if (frontYaws.length >= 5) {
+            base = median(frontYaws);
+            phase = "turn";
+            phaseStart = Date.now();
+            haptic("success");
+          }
         }
-      } else if (phase === "blink") {
-        setStep("👁 Ko'zingizni 1 soniya yumib, oching", closedSeen ? "Endi oching" : "", 40);
-        if (!closedSeen && e < baseline * 0.72) {
-          closedSeen = true;
-        } else if (closedSeen && e > baseline * 0.88) {
-          phase = "collect";
-          haptic("success");
+      } else if (phase === "turn") {
+        const d = Math.abs(y - base);
+        if (!turned) {
+          setStep(TURN_TEXT, "", 40 + Math.min(1, d / TURN_NEED) * 15);
+          if (d > TURN_NEED) {
+            turned = true;
+            haptic("success");
+          }
+        } else {
+          setStep("Endi kameraga to'g'ri qarang", "", 60);
+          if (d < FRONT_OK) phase = "collect";
         }
-        if (Date.now() - phaseStart > 20000) {
-          throw new Error("Ko'z yumilgani aniqlanmadi. Ko'zingizni sekin yumib, 1 soniyadan keyin oching.");
+        if (Date.now() - phaseStart > 25000) {
+          throw new Error("Bosh burilishi aniqlanmadi. Boshingizni sekin yonga burib, keyin to'g'ri qarang.");
         }
       } else {
-        setStep("Qimirlamang...", "", 60 + (40 * descriptors.length) / count);
-        if (e > baseline * 0.85 && det.detection.score > 0.7) {
+        setStep("Qimirlamang...", "", 65 + (35 * descriptors.length) / count);
+        if (Math.abs(y - base) < FRONT_OK && det.detection.score > 0.6) {
           descriptors.push(Array.from(det.descriptor));
           if (!photo) photo = snapshot(video);
           if (descriptors.length >= count) break;
