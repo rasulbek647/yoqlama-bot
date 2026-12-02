@@ -13,7 +13,7 @@ Admin uchun bot quyidagilarni beradi:
 
 - **📊 Bugungi holat** — kim soat nechada keldi va ketdi;
 - **📄 Oylik hisobot** — Excel fayl: umumiy (kelgan kunlar, jami soat), kunlik jadval va batafsil ro'yxat;
-- **👥 Xodimlar** — yo'qlamani tahrirlash, ismni o'zgartirish, yuzni qayta olish, bloklash, o'chirish;
+- **👥 Xodimlar** — ismni o'zgartirish, yuzni qayta olish, bloklash, o'chirish;
 - **🏢 Filiallar** — filial qo'shish yoki o'chirish (joylashuvi bilan).
 
 Ish vaqti va kechikish tushunchasi yo'q: ustozlar har xil vaqtda keladi, tizim faqat kelgan va ketgan vaqtni yozadi.
@@ -63,13 +63,19 @@ Papkani yangi GitHub repoga yuklang. `.env` faylini **yuklamang**.
 3. Adminga xodimning rasmi bilan **✅ Tasdiqlash / ❌ Rad etish** tugmalari keladi.
 4. Tasdiqlangandan keyin xodim har kuni **📍 Yo'qlama → ✅ Keldim / 🏁 Ketdim** ni bosadi.
 
-## Yo'qlamani tahrirlash (faqat admin)
+## Bosh admin va adminlar
+
+- **Bosh admin** — `ADMIN_IDS` dagi **birinchi** ID (yoki alohida `OWNER_ID` o'zgaruvchisi).
+  Unda qo'shimcha **👑 Adminlar** tugmasi bor.
+- **👑 Adminlar** → **➕ Xodimlardan admin qilish** yoki **🆔 ID orqali qo'shish** — yangi admin qo'shish;
+  **🗑** — adminlikdan olish. Yangi adminga bot o'zi xabar yuboradi.
+- Har bir admin yonidagi **🕘 Vaqt: ✅ / ❌** tugmasi — yo'qlama vaqtini tahrirlash huquqini berish yoki olish.
+
+## Yo'qlamani tahrirlash (bosh admin va u ruxsat bergan adminlar)
 
 **👥 Xodimlar** → xodim → **🕘 Yo'qlamani tahrirlash** → kun (oxirgi 7 kun yoki «📅 Boshqa sana»).
-Keldi/ketdi vaqtini o'zgartirish, belgilanmagan kunni qo'shish yoki yozuvni o'chirish mumkin. Xodimga xabar bormaydi.
-
-Har bir o'zgarish jurnalga yoziladi (kim, qachon, eski va yangi qiymat). Excel hisobotda tahrirlangan kunlar
-binafsha rangda, «O'zgarishlar» varag'ida esa to'liq jurnal ko'rinadi.
+Keldi/ketdi vaqtini o'zgartirish, belgilanmagan kunni qo'shish yoki yozuvni o'chirish mumkin.
+Xodimga xabar bormaydi. Tahrirlangan vaqt oddiy yozuv kabi saqlanadi.
 
 ## Qo'shimcha sozlamalar
 

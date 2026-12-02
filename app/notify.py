@@ -3,14 +3,14 @@ import logging
 
 from aiogram.types import BufferedInputFile
 
-from . import config
+from . import config, roles
 from .loader import bot
 
 log = logging.getLogger(__name__)
 
 
 def admin_targets() -> list[int]:
-    return [config.ADMIN_CHAT_ID] if config.ADMIN_CHAT_ID else sorted(config.ADMIN_IDS)
+    return [config.ADMIN_CHAT_ID] if config.ADMIN_CHAT_ID else roles.admin_ids()
 
 
 async def to_admins(text: str, photo: bytes | None = None, reply_markup=None) -> None:

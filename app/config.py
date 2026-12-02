@@ -27,7 +27,11 @@ _load_dotenv()
 
 BOT_TOKEN = _env("BOT_TOKEN", "")
 # Adminlar Telegram ID lari, vergul bilan: 12345,67890
-ADMIN_IDS = {int(x) for x in _env("ADMIN_IDS", "").replace(" ", "").split(",") if x}
+ADMIN_LIST = [int(x) for x in _env("ADMIN_IDS", "").replace(" ", "").split(",") if x]
+ADMIN_IDS = set(ADMIN_LIST)
+# Bosh admin: yo'qlamani tahrirlash va adminlarni boshqarish faqat unda.
+# OWNER_ID berilmasa — ADMIN_IDS dagi birinchi ID.
+OWNER_ID = int(_env("OWNER_ID", "0") or 0) or (ADMIN_LIST[0] if ADMIN_LIST else 0)
 # Xabarlar boradigan guruh (ixtiyoriy). Bo'lmasa har bir adminga alohida boradi.
 ADMIN_CHAT_ID = int(_env("ADMIN_CHAT_ID", "0") or 0)
 

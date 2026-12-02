@@ -16,7 +16,7 @@ from aiogram.types import (
     ReplyKeyboardRemove,
 )
 
-from . import config, db, keyboards as kb, notify, report
+from . import config, db, keyboards as kb, notify, report, roles
 from .utils import now
 
 log = logging.getLogger(__name__)
@@ -36,12 +36,13 @@ class StaffEdit(StatesGroup):
     name = State()
 
 
-def is_admin(user_id: int) -> bool:
-    return user_id in config.ADMIN_IDS
+is_admin = roles.is_admin
+is_owner = roles.is_owner
+can_edit = roles.can_edit
 
 
 def menu_for(user_id: int):
-    return kb.admin_menu() if is_admin(user_id) else kb.staff_menu()
+    return kb.admin_menu(owner=is_owner(user_id)) if is_admin(user_id) else kb.staff_menu()
 
 
 STATUS_TEXT = {
@@ -65,7 +66,7 @@ async def start(message: Message, state: FSMContext) -> None:
             "Assalomu alaykum! Siz <b>admin</b>siz.\n\n"
             "Pastdagi tugmalar orqali xodimlar, filiallar va hisobotlarni boshqarasiz.\n"
             "O'zingiz ham yo'qlama qilmoqchi bo'lsangiz: /royxat",
-            reply_markup=kb.admin_menu(),
+            reply_markup=menu_for(uid),
         )
         return
 
@@ -151,8 +152,6 @@ async def today_status(message: Message) -> None:
         line = f"• {name} — {r['in_time'][:5]}"
         if r["out_time"]:
             line += f" → {r['out_time'][:5]}"
-        if r["edited"]:
-            line += " ✏️"
         if r["branch_name"]:
             line += f" <i>({html.escape(r['branch_name'])})</i>"
         came.append(line)
@@ -295,7 +294,7 @@ async def staff_card(cb: CallbackQuery) -> None:
     if not s:
         await cb.answer("Topilmadi", show_alert=True)
         return
-    await cb.message.edit_text(_staff_card(s), reply_markup=kb.staff_card_kb(s["id"], s["status"]))
+    await cb.message.edit_text(_staff_card(s), reply_markup=kb.staff_card_kb(s["id"], s["status"], can_edit(cb.from_user.id)))
     await cb.answer()
 
 
@@ -319,7 +318,7 @@ async def set_name(message: Message, state: FSMContext) -> None:
     await state.clear()
     db.set_name(data["staff_id"], name)
     s = db.get_staff(data["staff_id"])
-    await message.answer("✅ Saqlandi.\n\n" + _staff_card(s), reply_markup=kb.staff_card_kb(s["id"], s["status"]))
+    await message.answer("✅ Saqlandi.\n\n" + _staff_card(s), reply_markup=kb.staff_card_kb(s["id"], s["status"], can_edit(message.from_user.id)))
 
 
 @router.callback_query(F.data.startswith("reface:"))
@@ -335,7 +334,7 @@ async def reface(cb: CallbackQuery) -> None:
                          reply_markup=kb.open_app("📸 Yuzni qayta o'tkazish"))
     s = db.get_staff(s["id"])
     await cb.message.edit_text(_staff_card(s) + "\n\n🔄 Xodimga xabar yuborildi.",
-                               reply_markup=kb.staff_card_kb(s["id"], s["status"]))
+                               reply_markup=kb.staff_card_kb(s["id"], s["status"], can_edit(cb.from_user.id)))
     await cb.answer()
 
 
@@ -352,7 +351,7 @@ async def block_toggle(cb: CallbackQuery) -> None:
     else:
         db.set_status(s["id"], "active" if db.get_faces(s["id"]) else "pending")
     s = db.get_staff(s["id"])
-    await cb.message.edit_text(_staff_card(s), reply_markup=kb.staff_card_kb(s["id"], s["status"]))
+    await cb.message.edit_text(_staff_card(s), reply_markup=kb.staff_card_kb(s["id"], s["status"], can_edit(cb.from_user.id)))
     await cb.answer("Saqlandi")
 
 
@@ -377,7 +376,7 @@ async def delete_ok(cb: CallbackQuery) -> None:
 
 
 # =====================================================================
-#  Admin: yo'qlamani tahrirlash (xodimga ko'rinmaydi, jurnalga yoziladi)
+#  Admin: yo'qlamani tahrirlash (bosh admin va u ruxsat bergan adminlar)
 # =====================================================================
 class EditAtt(StatesGroup):
     date = State()
@@ -437,8 +436,6 @@ def _day_card(staff, day: str) -> tuple[str, bool]:
         b = db.get_branch(rec["in_branch"])
         if b:
             text += f"\n🏢 {html.escape(b['name'])}"
-    if rec["edited"]:
-        text += "\n✏️ <i>Qo'lda tahrirlangan</i>"
     return text, True
 
 
@@ -451,14 +448,9 @@ async def _show_day(target: Message, staff, day: str, edit: bool) -> None:
         await target.answer(text, reply_markup=markup)
 
 
-def _log(staff, day: str, action: str, old, new, user) -> None:
-    db.log_edit(staff["id"], staff["full_name"], day, action, old, new,
-                user.id, user.full_name, now().strftime("%Y-%m-%d %H:%M"))
-
-
 @router.callback_query(F.data.startswith("ed:"))
 async def edit_days(cb: CallbackQuery, state: FSMContext) -> None:
-    if not is_admin(cb.from_user.id):
+    if not can_edit(cb.from_user.id):
         return
     await state.clear()
     s = db.get_staff(int(cb.data.split(":")[1]))
@@ -474,8 +466,6 @@ async def edit_days(cb: CallbackQuery, state: FSMContext) -> None:
         label = _fmt_day(d)
         if r:
             label += f" — {(r['in_time'] or '—')[:5]} → {(r['out_time'] or '—')[:5]}"
-            if r["edited"]:
-                label += " ✏️"
         else:
             label += " — belgilanmagan"
         buttons.append((d, label))
@@ -488,7 +478,7 @@ async def edit_days(cb: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("eddate:"))
 async def edit_ask_date(cb: CallbackQuery, state: FSMContext) -> None:
-    if not is_admin(cb.from_user.id):
+    if not can_edit(cb.from_user.id):
         return
     await state.set_state(EditAtt.date)
     await state.update_data(staff_id=int(cb.data.split(":")[1]))
@@ -498,6 +488,9 @@ async def edit_ask_date(cb: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(EditAtt.date, F.text)
 async def edit_got_date(message: Message, state: FSMContext) -> None:
+    if not can_edit(message.from_user.id):
+        await state.clear()
+        return
     d = _parse_date(message.text)
     if not d:
         await message.answer("Sana noto'g'ri. Masalan: <code>05.12</code>")
@@ -513,7 +506,7 @@ async def edit_got_date(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith("edd:"))
 async def edit_day(cb: CallbackQuery, state: FSMContext) -> None:
-    if not is_admin(cb.from_user.id):
+    if not can_edit(cb.from_user.id):
         return
     await state.clear()
     _, sid, day = cb.data.split(":")
@@ -527,7 +520,7 @@ async def edit_day(cb: CallbackQuery, state: FSMContext) -> None:
 
 @router.callback_query(F.data.startswith(("edin:", "edout:")))
 async def edit_ask_time(cb: CallbackQuery, state: FSMContext) -> None:
-    if not is_admin(cb.from_user.id):
+    if not can_edit(cb.from_user.id):
         return
     kind, sid, day = cb.data.split(":")
     field = "in_time" if kind == "edin" else "out_time"
@@ -539,6 +532,9 @@ async def edit_ask_time(cb: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(EditAtt.time, F.text)
 async def edit_got_time(message: Message, state: FSMContext) -> None:
+    if not can_edit(message.from_user.id):
+        await state.clear()
+        return
     t = _parse_time(message.text)
     if not t:
         await message.answer("Vaqt noto'g'ri. Masalan: <code>08:45</code>")
@@ -558,16 +554,14 @@ async def edit_got_time(message: Message, state: FSMContext) -> None:
         await message.answer(f"Keldi vaqti ketdi vaqtidan ({rec['out_time'][:5]}) oldin bo'lishi kerak. Qayta yozing:")
         return
     await state.clear()
-    old = (rec[field] or "")[:5] if rec else None
     db.admin_set_time(s["id"], day, field, t)
-    _log(s, day, FIELD_UZ[field], old, t[:5], message.from_user)
     await message.answer("✅ Saqlandi.")
     await _show_day(message, s, day, edit=False)
 
 
 @router.callback_query(F.data.startswith("edadd:"))
 async def edit_ask_add(cb: CallbackQuery, state: FSMContext) -> None:
-    if not is_admin(cb.from_user.id):
+    if not can_edit(cb.from_user.id):
         return
     _, sid, day = cb.data.split(":")
     await state.set_state(EditAtt.add)
@@ -581,6 +575,9 @@ async def edit_ask_add(cb: CallbackQuery, state: FSMContext) -> None:
 
 @router.message(EditAtt.add, F.text)
 async def edit_got_add(message: Message, state: FSMContext) -> None:
+    if not can_edit(message.from_user.id):
+        await state.clear()
+        return
     parts = message.text.replace("-", " ").replace("–", " ").split()
     times = [_parse_time(p) for p in parts]
     if not (1 <= len(times) <= 2) or not all(times):
@@ -600,14 +597,13 @@ async def edit_got_add(message: Message, state: FSMContext) -> None:
         return
     await state.clear()
     db.admin_add_day(s["id"], day, t_in, t_out)
-    _log(s, day, "qo'shildi", None, f"{t_in[:5]}–{t_out[:5] if t_out else '—'}", message.from_user)
     await message.answer("✅ Qo'shildi.")
     await _show_day(message, s, day, edit=False)
 
 
 @router.callback_query(F.data.startswith("eddel:"))
 async def edit_del_ask(cb: CallbackQuery) -> None:
-    if not is_admin(cb.from_user.id):
+    if not can_edit(cb.from_user.id):
         return
     _, sid, day = cb.data.split(":")
     await cb.message.edit_text(f"⚠️ {_fmt_day(day)} kungi yo'qlama o'chirilsinmi?",
@@ -617,18 +613,164 @@ async def edit_del_ask(cb: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith("eddelok:"))
 async def edit_del_ok(cb: CallbackQuery) -> None:
-    if not is_admin(cb.from_user.id):
+    if not can_edit(cb.from_user.id):
         return
     _, sid, day = cb.data.split(":")
     s = db.get_staff(int(sid))
     rec = db.get_attendance(int(sid), day)
     if s and rec:
-        old = f"{(rec['in_time'] or '—')[:5]}–{(rec['out_time'] or '—')[:5]}"
         db.admin_delete_day(s["id"], day)
-        _log(s, day, "o'chirildi", old, None, cb.from_user)
     await cb.answer("O'chirildi")
     if s:
         await _show_day(cb.message, s, day, edit=True)
+
+
+# =====================================================================
+#  Bosh admin: adminlarni boshqarish
+# =====================================================================
+class AdminAdd(StatesGroup):
+    tg_id = State()
+
+
+def _admins_view() -> tuple[str, object]:
+    items = []
+    for tg_id in roles.admin_ids():
+        if tg_id == config.OWNER_ID:
+            continue
+        row = db.get_admin(tg_id)
+        staff = db.get_staff_by_tg(tg_id)
+        name = (staff["full_name"] if staff else None) or (row["name"] if row else None) or f"ID {tg_id}"
+        items.append({
+            "tg_id": tg_id,
+            "name": name,
+            "can_edit": bool(row and row["can_edit"]),
+            "removable": tg_id not in config.ADMIN_IDS,  # Railway'dagi ADMIN_IDS ni bot o'chira olmaydi
+        })
+    text = (
+        "👑 <b>Adminlar</b>\n\n"
+        "Siz — bosh admin. Pastda boshqa adminlar:\n"
+        "🕘 <b>Vaqt</b> — yo'qlama vaqtini tahrirlash huquqi (bosib yoqing/o'chiring)\n"
+        "🗑 — adminlikdan olish\n"
+    )
+    if not items:
+        text += "\nHozircha boshqa admin yo'q."
+    if any(not i["removable"] for i in items):
+        text += "\n<i>🗑 belgisi yo'q adminlar Railway'dagi ADMIN_IDS orqali qo'shilgan.</i>"
+    return text, kb.admins_kb(items)
+
+
+@router.message(F.text == kb.BTN_ADMINS)
+async def admins_menu(message: Message, state: FSMContext) -> None:
+    if not is_owner(message.from_user.id):
+        return
+    await state.clear()
+    text, markup = _admins_view()
+    await message.answer(text, reply_markup=markup)
+
+
+@router.callback_query(F.data == "admlist")
+async def admins_list_cb(cb: CallbackQuery) -> None:
+    if not is_owner(cb.from_user.id):
+        return
+    text, markup = _admins_view()
+    await cb.message.edit_text(text, reply_markup=markup)
+    await cb.answer()
+
+
+@router.callback_query(F.data.startswith("admperm:"))
+async def admin_toggle_perm(cb: CallbackQuery) -> None:
+    if not is_owner(cb.from_user.id):
+        return
+    tg_id = int(cb.data.split(":")[1])
+    if not is_admin(tg_id) or tg_id == config.OWNER_ID:
+        await cb.answer("Admin topilmadi", show_alert=True)
+        return
+    new = not db.admin_can_edit(tg_id)
+    staff = db.get_staff_by_tg(tg_id)
+    row = db.get_admin(tg_id)
+    name = (staff["full_name"] if staff else None) or (row["name"] if row else None) or f"ID {tg_id}"
+    db.set_admin_can_edit(tg_id, name, new, is_admin_row=db.is_db_admin(tg_id))
+    text, markup = _admins_view()
+    await cb.message.edit_text(text, reply_markup=markup)
+    await cb.answer("Vaqtni tahrirlash ruxsati berildi" if new else "Ruxsat olib tashlandi")
+
+
+@router.callback_query(F.data == "admadd")
+async def admin_pick_staff(cb: CallbackQuery) -> None:
+    if not is_owner(cb.from_user.id):
+        return
+    candidates = [s for s in db.list_staff("active") if not is_admin(s["tg_id"])]
+    if not candidates:
+        await cb.answer("Admin qilsa bo'ladigan faol xodim yo'q", show_alert=True)
+        return
+    await cb.message.edit_text("Kimni admin qilamiz?", reply_markup=kb.pick_staff_kb(candidates))
+    await cb.answer()
+
+
+async def _grant_admin(tg_id: int, name: str) -> None:
+    db.add_admin(tg_id, name)
+    await notify.to_user(tg_id, "👑 Sizga admin huquqi berildi. Pastdagi menyudan foydalaning.",
+                         reply_markup=menu_for(tg_id))
+
+
+@router.callback_query(F.data.startswith("adm+:"))
+async def admin_add_staff(cb: CallbackQuery) -> None:
+    if not is_owner(cb.from_user.id):
+        return
+    tg_id = int(cb.data.split(":")[1])
+    staff = db.get_staff_by_tg(tg_id)
+    await _grant_admin(tg_id, staff["full_name"] if staff else f"ID {tg_id}")
+    text, markup = _admins_view()
+    await cb.message.edit_text(text, reply_markup=markup)
+    await cb.answer("Admin qo'shildi")
+
+
+@router.callback_query(F.data == "admid")
+async def admin_ask_id(cb: CallbackQuery, state: FSMContext) -> None:
+    if not is_owner(cb.from_user.id):
+        return
+    await state.set_state(AdminAdd.tg_id)
+    await cb.message.answer(
+        "Yangi adminning Telegram ID raqamini yozing (u @userinfobot dan bilib oladi).\n"
+        "U avval botga /start bosgan bo'lishi kerak."
+    )
+    await cb.answer()
+
+
+@router.message(AdminAdd.tg_id, F.text)
+async def admin_got_id(message: Message, state: FSMContext) -> None:
+    if not is_owner(message.from_user.id):
+        await state.clear()
+        return
+    txt = message.text.strip()
+    if not txt.isdigit():
+        await message.answer("Faqat raqam yozing, masalan <code>123456789</code>")
+        return
+    await state.clear()
+    tg_id = int(txt)
+    if is_admin(tg_id):
+        await message.answer("Bu odam allaqachon admin.")
+    else:
+        staff = db.get_staff_by_tg(tg_id)
+        await _grant_admin(tg_id, staff["full_name"] if staff else f"ID {tg_id}")
+        await message.answer("✅ Admin qo'shildi.")
+    text, markup = _admins_view()
+    await message.answer(text, reply_markup=markup)
+
+
+@router.callback_query(F.data.startswith("adm-:"))
+async def admin_remove(cb: CallbackQuery) -> None:
+    if not is_owner(cb.from_user.id):
+        return
+    tg_id = int(cb.data.split(":")[1])
+    if tg_id in config.ADMIN_IDS or tg_id == config.OWNER_ID:
+        await cb.answer("Bu admin Railway'dagi ADMIN_IDS orqali qo'shilgan", show_alert=True)
+        return
+    db.remove_admin(tg_id)
+    await notify.to_user(tg_id, "Admin huquqingiz olib tashlandi.", reply_markup=menu_for(tg_id))
+    text, markup = _admins_view()
+    await cb.message.edit_text(text, reply_markup=markup)
+    await cb.answer("Adminlikdan olindi")
 
 
 # =====================================================================
@@ -685,7 +827,7 @@ async def branch_location(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     await state.clear()
     db.add_branch(data["name"], loc.latitude, loc.longitude)
-    await message.answer(f"✅ «{html.escape(data['name'])}» filiali qo'shildi.", reply_markup=kb.admin_menu())
+    await message.answer(f"✅ «{html.escape(data['name'])}» filiali qo'shildi.", reply_markup=menu_for(message.from_user.id))
     await message.answer(_branches_text(), reply_markup=kb.branches_kb(db.list_branches()),
                          disable_web_page_preview=True)
 

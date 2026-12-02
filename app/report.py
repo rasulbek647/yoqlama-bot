@@ -12,7 +12,6 @@ from . import db
 HEAD = PatternFill("solid", fgColor="1F3864")
 CAME = PatternFill("solid", fgColor="C6EFCE")
 NO_OUT = PatternFill("solid", fgColor="FFF2CC")
-EDITED = PatternFill("solid", fgColor="E4DDF7")
 THIN = Side(style="thin", color="999999")
 BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 WEEKDAYS = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"]
@@ -50,21 +49,21 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
     ws.title = "Umumiy"
     ws["A1"] = f"Xodimlar yo'qlamasi — {MONTHS[month]} {year}"
     ws["A1"].font = Font(bold=True, size=14)
-    ws.merge_cells("A1:H1")
+    ws.merge_cells("A1:G1")
     _head(ws, 3, ["№", "F.I.Sh", "Telefon", "Kelgan kunlar", "Jami ish soati",
-                  "O'rtacha kunlik soat", "«Ketdim» bosilmagan kunlar", "Qo'lda tahrirlangan kunlar"])
+                  "O'rtacha kunlik soat", "«Ketdim» bosilmagan kunlar"])
     for i, s in enumerate(staff, 1):
         mine = [recs[(s["id"], d.isoformat())] for d in days if (s["id"], d.isoformat()) in recs]
         total = sum(_hours(x) for x in mine)
         full_days = [x for x in mine if x["out_time"]]
         row = [i, s["full_name"], s["phone"] or "", len(mine), round(total, 1),
                round(total / len(full_days), 1) if full_days else 0,
-               len(mine) - len(full_days), sum(1 for x in mine if x["edited"])]
+               len(mine) - len(full_days)]
         for col, v in enumerate(row, 1):
             c = ws.cell(row=3 + i, column=col, value=v)
             c.border = BOX
             c.alignment = Alignment(horizontal="left" if col in (2, 3) else "center")
-    for col, w in zip("ABCDEFGH", [5, 30, 16, 12, 12, 13, 14, 14]):
+    for col, w in zip("ABCDEFG", [5, 30, 16, 12, 12, 13, 14]):
         ws.column_dimensions[col].width = w
     ws.row_dimensions[3].height = 32
     ws.freeze_panes = "C4"
@@ -87,7 +86,7 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
             if rec:
                 out = rec["out_time"][:5] if rec["out_time"] else "—"
                 cell.value = f"{rec['in_time'][:5]}\n{out}"
-                cell.fill = EDITED if rec["edited"] else (CAME if rec["out_time"] else NO_OUT)
+                cell.fill = CAME if rec["out_time"] else NO_OUT
         wd.row_dimensions[row].height = 28
     wd.column_dimensions["A"].width = 28
     for j in range(2, len(days) + 2):
@@ -96,41 +95,23 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
     legend = 5 + len(staff)
     wd.cell(row=legend, column=1, value="Keldi va ketdi").fill = CAME
     wd.cell(row=legend + 1, column=1, value="«Ketdim» bosilmagan").fill = NO_OUT
-    wd.cell(row=legend + 2, column=1, value="Qo'lda tahrirlangan").fill = EDITED
 
     # ---- 3-varaq: Batafsil ro'yxat ----
     wl = wb.create_sheet("Ro'yxat")
-    _head(wl, 1, ["Sana", "F.I.Sh", "Keldi", "Ketdi", "Soat", "Filial", "Tahrir"])
+    _head(wl, 1, ["Sana", "F.I.Sh", "Keldi", "Ketdi", "Soat", "Filial"])
     names = {s["id"]: s["full_name"] for s in db.list_staff()}
     r = 2
     for rec in db.month_records(prefix):
         vals = [rec["day"], names.get(rec["staff_id"], "?"), rec["in_time"][:5],
                 rec["out_time"][:5] if rec["out_time"] else "", round(_hours(rec), 2) or "",
-                rec["branch_name"] or "", "qo'lda" if rec["edited"] else ""]
+                rec["branch_name"] or ""]
         for col, v in enumerate(vals, 1):
-            c = wl.cell(row=r, column=col, value=v)
-            c.border = BOX
-            if rec["edited"]:
-                c.fill = EDITED
+            wl.cell(row=r, column=col, value=v).border = BOX
         r += 1
-    for col, w in zip("ABCDEFG", [12, 30, 8, 8, 8, 22, 9]):
+    for col, w in zip("ABCDEF", [12, 30, 8, 8, 8, 22]):
         wl.column_dimensions[col].width = w
     wl.freeze_panes = "A2"
-    wl.auto_filter.ref = f"A1:G{max(r - 1, 1)}"
-
-    # ---- 4-varaq: O'zgarishlar jurnali ----
-    we = wb.create_sheet("O'zgarishlar")
-    _head(we, 1, ["Qachon", "Admin", "Xodim", "Sana", "Nima", "Eski", "Yangi"])
-    r = 2
-    for e in db.month_edits(prefix):
-        vals = [e["at"], e["admin_name"] or "", e["staff_name"] or "", e["day"], e["action"],
-                e["old_value"] or "", e["new_value"] or ""]
-        for col, v in enumerate(vals, 1):
-            we.cell(row=r, column=col, value=v).border = BOX
-        r += 1
-    for col, w in zip("ABCDEFG", [17, 22, 28, 12, 11, 13, 13]):
-        we.column_dimensions[col].width = w
-    we.freeze_panes = "A2"
+    wl.auto_filter.ref = f"A1:F{max(r - 1, 1)}"
 
     buf = BytesIO()
     wb.save(buf)

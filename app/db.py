@@ -35,20 +35,14 @@ CREATE TABLE IF NOT EXISTS attendance (
     out_time    TEXT,
     out_branch  INTEGER,
     out_dist    INTEGER,
-    edited      INTEGER NOT NULL DEFAULT 0, -- admin qo'lda o'zgartirgan bo'lsa 1
     UNIQUE (staff_id, day)
 );
-CREATE TABLE IF NOT EXISTS edits (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    staff_id    INTEGER,
-    staff_name  TEXT,
-    day         TEXT NOT NULL,
-    action      TEXT NOT NULL,             -- keldi | ketdi | qo'shildi | o'chirildi
-    old_value   TEXT,
-    new_value   TEXT,
-    admin_id    INTEGER,
-    admin_name  TEXT,
-    at          TEXT NOT NULL              -- 'YYYY-MM-DD HH:MM' (Toshkent vaqti)
+CREATE TABLE IF NOT EXISTS admins (
+    tg_id       INTEGER PRIMARY KEY,
+    name        TEXT,
+    is_admin    INTEGER NOT NULL DEFAULT 1,  -- 0: faqat ruxsat yozuvi (ADMIN_IDS dagi admin uchun)
+    can_edit    INTEGER NOT NULL DEFAULT 0,  -- vaqtni tahrirlash ruxsati
+    added_at    TEXT NOT NULL DEFAULT (datetime('now'))
 );
 """
 
@@ -73,10 +67,11 @@ def tx():
 def init() -> None:
     with tx() as c:
         c.executescript(SCHEMA)
-        # Eski bazani yangilash: 'edited' ustuni oldingi versiyada yo'q edi
+        # Oldingi versiyadan qolgan tahrir izlarini tozalash
+        c.execute("DROP TABLE IF EXISTS edits")
         cols = {r["name"] for r in c.execute("PRAGMA table_info(attendance)").fetchall()}
-        if "edited" not in cols:
-            c.execute("ALTER TABLE attendance ADD COLUMN edited INTEGER NOT NULL DEFAULT 0")
+        if "edited" in cols:
+            c.execute("UPDATE attendance SET edited=0")
 
 
 # ---------- Filiallar ----------
@@ -227,10 +222,10 @@ def admin_set_time(staff_id: int, day: str, field: str, time_: str) -> None:
     with tx() as c:
         row = c.execute("SELECT id FROM attendance WHERE staff_id=? AND day=?", (staff_id, day)).fetchone()
         if row:
-            c.execute(f"UPDATE attendance SET {field}=?, edited=1 WHERE id=?", (time_, row["id"]))
+            c.execute(f"UPDATE attendance SET {field}=? WHERE id=?", (time_, row["id"]))
         else:
             c.execute(
-                f"INSERT INTO attendance(staff_id, day, {field}, edited) VALUES (?,?,?,1)",
+                f"INSERT INTO attendance(staff_id, day, {field}) VALUES (?,?,?)",
                 (staff_id, day, time_),
             )
 
@@ -238,7 +233,7 @@ def admin_set_time(staff_id: int, day: str, field: str, time_: str) -> None:
 def admin_add_day(staff_id: int, day: str, in_time: str, out_time: str | None) -> None:
     with tx() as c:
         c.execute(
-            "INSERT INTO attendance(staff_id, day, in_time, out_time, edited) VALUES (?,?,?,?,1)",
+            "INSERT INTO attendance(staff_id, day, in_time, out_time) VALUES (?,?,?,?)",
             (staff_id, day, in_time, out_time),
         )
 
@@ -248,16 +243,45 @@ def admin_delete_day(staff_id: int, day: str) -> None:
         c.execute("DELETE FROM attendance WHERE staff_id=? AND day=?", (staff_id, day))
 
 
-def log_edit(staff_id: int, staff_name: str, day: str, action: str, old: str | None, new: str | None,
-             admin_id: int, admin_name: str, at: str) -> None:
+# ---------- Bot orqali qo'shilgan adminlar ----------
+def list_admins() -> list[sqlite3.Row]:
+    with tx() as c:
+        return c.execute("SELECT * FROM admins WHERE is_admin=1 ORDER BY added_at").fetchall()
+
+
+def get_admin(tg_id: int) -> sqlite3.Row | None:
+    with tx() as c:
+        return c.execute("SELECT * FROM admins WHERE tg_id=?", (tg_id,)).fetchone()
+
+
+def is_db_admin(tg_id: int) -> bool:
+    row = get_admin(tg_id)
+    return bool(row and row["is_admin"])
+
+
+def add_admin(tg_id: int, name: str) -> None:
     with tx() as c:
         c.execute(
-            """INSERT INTO edits(staff_id, staff_name, day, action, old_value, new_value, admin_id, admin_name, at)
-               VALUES (?,?,?,?,?,?,?,?,?)""",
-            (staff_id, staff_name, day, action, old, new, admin_id, admin_name, at),
+            """INSERT INTO admins(tg_id, name, is_admin) VALUES (?,?,1)
+               ON CONFLICT(tg_id) DO UPDATE SET name=excluded.name, is_admin=1""",
+            (tg_id, name),
         )
 
 
-def month_edits(prefix: str) -> list[sqlite3.Row]:
+def remove_admin(tg_id: int) -> None:
     with tx() as c:
-        return c.execute("SELECT * FROM edits WHERE day LIKE ? ORDER BY at", (prefix + "-%",)).fetchall()
+        c.execute("DELETE FROM admins WHERE tg_id=?", (tg_id,))
+
+
+def admin_can_edit(tg_id: int) -> bool:
+    row = get_admin(tg_id)
+    return bool(row and row["can_edit"])
+
+
+def set_admin_can_edit(tg_id: int, name: str, value: bool, is_admin_row: bool) -> None:
+    with tx() as c:
+        c.execute(
+            """INSERT INTO admins(tg_id, name, is_admin, can_edit) VALUES (?,?,?,?)
+               ON CONFLICT(tg_id) DO UPDATE SET can_edit=excluded.can_edit""",
+            (tg_id, name, 1 if is_admin_row else 0, 1 if value else 0),
+        )
