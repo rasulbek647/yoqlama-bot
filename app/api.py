@@ -1,7 +1,9 @@
 """Mini App uchun HTTP API (aiohttp)."""
 import base64
+import hmac
 import html
 import logging
+from datetime import date
 from pathlib import Path
 
 from aiohttp import web
@@ -183,6 +185,37 @@ async def mark(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "message": f"🏁 Ketdingiz: {time_s[:5]}. Xayr!", "time": time_s[:5]})
 
 
+# ---------- /api/export: ish haqi sayti uchun ----------
+async def export(request: web.Request) -> web.Response:
+    """GET /api/export?dan=2026-12-01&gacha=2026-12-31   sarlavha: X-Kalit: <EXPORT_KALIT>"""
+    kalit = config.EXPORT_KALIT
+    if not kalit or not hmac.compare_digest(request.headers.get("X-Kalit", ""), kalit):
+        return _err("Kalit noto'g'ri", 403)
+    try:
+        dan = date.fromisoformat(request.query.get("dan", ""))
+        gacha = date.fromisoformat(request.query.get("gacha", ""))
+    except ValueError:
+        return _err("dan/gacha sanalari YYYY-MM-DD ko'rinishida bo'lsin")
+    if gacha < dan or (gacha - dan).days > 92:
+        return _err("Oraliq 92 kundan oshmasin")
+    rows = db.export_records(dan.isoformat(), gacha.isoformat())
+    return web.json_response({
+        "ok": True,
+        "yozuvlar": [
+            {
+                "sana": r["day"],
+                "keldi": r["in_time"][:5],
+                "ketdi": r["out_time"][:5] if r["out_time"] else None,
+                "telegram_id": r["tg_id"],
+                "telefon": r["phone"],
+                "ism": r["full_name"],
+                "filial": r["branch_name"],
+            }
+            for r in rows
+        ],
+    })
+
+
 # ---------- Statik fayllar ----------
 async def index(_request: web.Request) -> web.FileResponse:
     return web.FileResponse(WEBAPP_DIR / "index.html", headers={"Cache-Control": "no-cache"})
@@ -199,5 +232,6 @@ def build_app() -> web.Application:
     app.router.add_post("/api/me", me)
     app.router.add_post("/api/enroll", enroll)
     app.router.add_post("/api/mark", mark)
+    app.router.add_get("/api/export", export)
     app.router.add_static("/static/", WEBAPP_DIR, show_index=False)
     return app

@@ -193,6 +193,18 @@ def day_records(day: str) -> list[sqlite3.Row]:
         ).fetchall()
 
 
+def export_records(date_from: str, date_to: str) -> list[sqlite3.Row]:
+    with tx() as c:
+        return c.execute(
+            """SELECT a.day, a.in_time, a.out_time, s.tg_id, s.phone, s.full_name, b.name AS branch_name
+               FROM attendance a JOIN staff s ON s.id=a.staff_id
+               LEFT JOIN branches b ON b.id=a.in_branch
+               WHERE a.day BETWEEN ? AND ? AND a.in_time IS NOT NULL
+               ORDER BY a.day, s.full_name""",
+            (date_from, date_to),
+        ).fetchall()
+
+
 def month_records(prefix: str) -> list[sqlite3.Row]:
     """prefix: 'YYYY-MM'"""
     with tx() as c:

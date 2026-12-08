@@ -46,3 +46,5 @@ RADIUS_M = int(_env("RADIUS_M", "500"))            # filialdan necha metr ichida
 FACE_THRESHOLD = float(_env("FACE_THRESHOLD", "0.5"))  # kichikroq = qattiqroq
 # Har bir keldi/ketdi haqida rasm bilan adminga xabar yuborish (1) yoki yubormaslik (0)
 PHOTO_ALL = _env("PHOTO_ALL", "0") == "1"
+# Ish haqi sayti botdan yo'qlamani olib ketishi uchun maxfiy kalit (bo'sh bo'lsa eksport o'chiq)
+EXPORT_KALIT = _env("EXPORT_KALIT", "")
