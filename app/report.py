@@ -12,6 +12,7 @@ from . import db
 HEAD = PatternFill("solid", fgColor="1F3864")
 CAME = PatternFill("solid", fgColor="C6EFCE")
 NO_OUT = PatternFill("solid", fgColor="FFF2CC")
+TODAY = PatternFill("solid", fgColor="DDEBF7")
 THIN = Side(style="thin", color="999999")
 BOX = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
 WEEKDAYS = ["Du", "Se", "Ch", "Pa", "Ju", "Sh", "Ya"]
@@ -36,9 +37,41 @@ def _head(ws, row: int, values: list[str]) -> None:
         c.border = BOX
 
 
+def month_stats(year: int, month: int, today: date | None = None) -> list[dict]:
+    """Har bir xodim bo'yicha oy statistikasi (Excel ham, Mini App hisoboti ham shundan foydalanadi).
+    Bugungi kun hali tugamagani uchun «Ketdim» bosilmagan bo'lsa ham kamchilik hisoblanmaydi."""
+    prefix = f"{year:04d}-{month:02d}"
+    today_s = (today or date.today()).isoformat()
+    staff = [s for s in db.list_staff() if s["status"] != "pending"]
+    recs: dict[int, list] = {}
+    for r in db.month_records(prefix):
+        recs.setdefault(r["staff_id"], []).append(r)
+    natija = []
+    for s in staff:
+        mine = sorted(recs.get(s["id"], []), key=lambda r: r["day"])
+        full = [r for r in mine if r["out_time"]]
+        total = sum(_hours(r) for r in full)
+        open_past = [r for r in mine if not r["out_time"] and r["day"] < today_s]
+        bugun = next((r for r in mine if r["day"] == today_s), None)
+        natija.append({
+            "id": s["id"], "ism": s["full_name"], "telefon": s["phone"] or "", "holat": s["status"],
+            "kelgan": len(mine), "soat": round(total, 1),
+            "ortacha": round(total / len(full), 1) if full else 0,
+            "ketmagan": len(open_past),
+            "bugun": {"keldi": bugun["in_time"][:5], "ketdi": (bugun["out_time"] or "")[:5] or None} if bugun else None,
+            "kunlar": [{
+                "sana": r["day"], "keldi": r["in_time"][:5], "ketdi": (r["out_time"] or "")[:5] or None,
+                "soat": round(_hours(r), 1), "filial": r["branch_name"] or "",
+            } for r in mine],
+        })
+    return natija
+
+
 def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes, str]:
     prefix = f"{year:04d}-{month:02d}"
+    today = today or date.today()
     staff = [s for s in db.list_staff() if s["status"] != "pending"]
+    stats = {x["id"]: x for x in month_stats(year, month, today)}
     recs = {(r["staff_id"], r["day"]): r for r in db.month_records(prefix)}
     days = [date(year, month, d) for d in range(1, calendar.monthrange(year, month)[1] + 1)]
 
@@ -53,12 +86,8 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
     _head(ws, 3, ["№", "F.I.Sh", "Telefon", "Kelgan kunlar", "Jami ish soati",
                   "O'rtacha kunlik soat", "«Ketdim» bosilmagan kunlar"])
     for i, s in enumerate(staff, 1):
-        mine = [recs[(s["id"], d.isoformat())] for d in days if (s["id"], d.isoformat()) in recs]
-        total = sum(_hours(x) for x in mine)
-        full_days = [x for x in mine if x["out_time"]]
-        row = [i, s["full_name"], s["phone"] or "", len(mine), round(total, 1),
-               round(total / len(full_days), 1) if full_days else 0,
-               len(mine) - len(full_days)]
+        st = stats[s["id"]]
+        row = [i, s["full_name"], s["phone"] or "", st["kelgan"], st["soat"], st["ortacha"], st["ketmagan"]]
         for col, v in enumerate(row, 1):
             c = ws.cell(row=3 + i, column=col, value=v)
             c.border = BOX
@@ -86,7 +115,12 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
             if rec:
                 out = rec["out_time"][:5] if rec["out_time"] else "—"
                 cell.value = f"{rec['in_time'][:5]}\n{out}"
-                cell.fill = CAME if rec["out_time"] else NO_OUT
+                if rec["out_time"]:
+                    cell.fill = CAME
+                elif d == today:          # bugun — ish hali davom etmoqda
+                    cell.fill = TODAY
+                else:
+                    cell.fill = NO_OUT
         wd.row_dimensions[row].height = 28
     wd.column_dimensions["A"].width = 28
     for j in range(2, len(days) + 2):
@@ -95,6 +129,7 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
     legend = 5 + len(staff)
     wd.cell(row=legend, column=1, value="Keldi va ketdi").fill = CAME
     wd.cell(row=legend + 1, column=1, value="«Ketdim» bosilmagan").fill = NO_OUT
+    wd.cell(row=legend + 2, column=1, value="Bugun (ish davom etmoqda)").fill = TODAY
 
     # ---- 3-varaq: Batafsil ro'yxat ----
     wl = wb.create_sheet("Ro'yxat")

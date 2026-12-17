@@ -167,3 +167,11 @@ def theme_kb(current: str) -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text=("✅ " if key == current else "") + label, callback_data=f"mavzu:{key}")]
         for key, label in MAVZULAR.items()
     ])
+
+
+def report_kb(year: int, month: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📊 Hisobotni ochish (jonli)",
+                              web_app=WebAppInfo(url=config.WEBAPP_URL + "/?sahifa=hisobot"))],
+        [InlineKeyboardButton(text="⬇️ Excel fayl", callback_data=f"rep:{year:04d}-{month:02d}")],
+    ])

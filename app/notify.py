@@ -34,3 +34,12 @@ async def to_user(tg_id: int, text: str, reply_markup=None) -> None:
         await bot.send_message(tg_id, text, reply_markup=reply_markup)
     except Exception as e:
         log.warning("Xodimga yuborilmadi %s: %s", tg_id, e)
+
+
+async def document_to_user(tg_id: int, data: bytes, filename: str, caption: str = "") -> bool:
+    try:
+        await bot.send_document(tg_id, BufferedInputFile(data, filename=filename), caption=caption)
+        return True
+    except Exception as e:
+        log.warning("Hujjat yuborilmadi %s: %s", tg_id, e)
+        return False

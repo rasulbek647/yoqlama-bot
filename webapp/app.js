@@ -86,7 +86,8 @@ function applyTheme(mavzu) {
 const Snow = {
   enabled: false, raf: 0, flakes: [], last: 0, w: 0, h: 0, dpr: 1,
   start() {
-    if (!this.enabled || this.raf || document.hidden || document.body.classList.contains("cam-mode")) return;
+    if (!this.enabled || this.raf || document.hidden || document.body.classList.contains("cam-mode")
+        || document.body.classList.contains("report-mode")) return;
     const c = $("snow"), hero = $("hero");
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.w = c.width = hero.clientWidth * this.dpr;
@@ -575,6 +576,111 @@ async function doEnroll() {
   }
 }
 
+// ================================================================ Admin hisoboti (jonli)
+const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const Report = {
+  data: null, oy: null, open: new Set(), timer: 0, busy: false,
+  async load(oy, quiet) {
+    if (this.busy) return;
+    this.busy = true;
+    if (!quiet) $("rep-upd").textContent = "Yuklanmoqda…";
+    const r = await api("/api/hisobot", oy ? { oy } : {});
+    this.busy = false;
+    if (!r.ok) {
+      if (quiet && this.data) { $("rep-upd").textContent = r.error || "Yangilab bo'lmadi"; return; }
+      this.stop();
+      return message({ icon: "🔒", title: "Hisobot ochilmadi", text: r.error || "Xatolik", btn: "Yopish", onBtn: closeApp });
+    }
+    if (r.mavzu) applyTheme(r.mavzu);
+    this.data = r; this.oy = r.oy;
+    this.render();
+    if (!$("s-report").classList.contains("active")) show("s-report");
+  },
+  shift(delta) {
+    const [y, m] = this.oy.split("-").map(Number);
+    const d = new Date(y, m - 1 + delta, 1);
+    this.load(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  },
+  render() {
+    const r = this.data, q = $("rep-search").value.trim().toLowerCase();
+    $("rep-month").textContent = r.oy_nomi;
+    $("rep-upd").textContent = r.joriy ? `Yangilandi: ${r.vaqt.slice(0, 5)} · o'zi yangilanadi` : `${r.vaqt.slice(0, 5)} holati`;
+    $("rep-next").disabled = r.joriy;
+    const xs = r.xodimlar;
+    $("sum-staff").textContent = xs.length;
+    $("sum-today").textContent = r.joriy ? xs.filter((x) => x.bugun).length : "—";
+    $("sum-open").textContent = xs.reduce((a, x) => a + x.ketmagan, 0);
+    const list = xs.filter((x) => !q || x.ism.toLowerCase().includes(q));
+    if (!list.length) { $("rep-list").innerHTML = `<li class="rep-empty">Hech kim topilmadi</li>`; return; }
+    $("rep-list").innerHTML = list.map((x) => {
+      let today = "";
+      if (r.joriy) {
+        today = x.bugun
+          ? `<div class="tday ${x.bugun.ketdi ? "" : "on"}">${esc(x.bugun.keldi)} → ${esc(x.bugun.ketdi || "…")}</div>`
+          : `<div class="tday">bugun yo'q</div>`;
+      }
+      const days = x.kunlar.slice().reverse().map((k) => {
+        const d = new Date(k.sana + "T00:00:00");
+        const label = `${d.getDate()}-${MON_SHORT[d.getMonth()]}, ${WD_SHORT[d.getDay()]}`;
+        let out = esc(k.ketdi), cls = "";
+        if (!k.ketdi) {
+          if (k.sana === r.bugun) { out = "ishda"; cls = "now"; }
+          else { out = "«Ketdim» yo'q"; cls = "miss"; }
+        }
+        return `<div class="${cls}"><span>${label}</span><span>${esc(k.keldi)} → ${out}${k.soat ? ` · ${k.soat} soat` : ""}</span></div>`;
+      }).join("") || `<div><span>Bu oyda yozuv yo'q</span></div>`;
+      return `<li class="rep-item ${this.open.has(x.id) ? "open" : ""}" data-id="${x.id}">
+        <div class="rep-row">
+          <div class="nm"><b>${esc(x.ism)}</b><small>${x.kelgan} kun · ${x.soat} soat · o'rtacha ${x.ortacha}</small></div>
+          ${x.ketmagan ? `<span class="badge">⚠ ${x.ketmagan}</span>` : ""}
+          ${today}
+        </div>
+        <div class="rep-days">${days}</div>
+      </li>`;
+    }).join("");
+  },
+  start() {
+    this.stop();
+    this.timer = setInterval(() => {
+      if (this.data && this.data.joriy && !document.hidden && $("s-report").classList.contains("active")) {
+        this.load(this.oy, true);
+      }
+    }, 30000);
+  },
+  stop() { if (this.timer) clearInterval(this.timer); this.timer = 0; },
+  async excel() {
+    const b = $("rep-excel");
+    b.disabled = true; b.textContent = "Tayyorlanmoqda…";
+    const r = await api("/api/hisobot/excel", { oy: this.oy });
+    if (r.ok) { haptic("success"); b.textContent = "✅ Chatga yuborildi"; }
+    else { haptic("error"); b.textContent = "😕 " + (r.error || "Yuborilmadi"); }
+    setTimeout(() => { b.disabled = false; b.textContent = "⬇️ Excel'ni chatga yuborish"; }, 3500);
+  },
+};
+
+function initReport() {
+  document.body.classList.add("report-mode");
+  try { tg && tg.BackButton && tg.BackButton.hide(); } catch (_) {}
+  $("rep-prev").onclick = () => Report.shift(-1);
+  $("rep-next").onclick = () => Report.shift(1);
+  $("rep-excel").onclick = () => Report.excel();
+  $("rep-search").oninput = () => Report.data && Report.render();
+  $("rep-list").onclick = (e) => {
+    const li = e.target.closest(".rep-item");
+    if (!li) return;
+    const id = Number(li.dataset.id);
+    Report.open.has(id) ? Report.open.delete(id) : Report.open.add(id);
+    li.classList.toggle("open");
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Report.data && Report.data.joriy) Report.load(Report.oy, true);
+  });
+  loading();
+  Report.load(null);
+  Report.start();
+}
+
 // ================================================================ Ishga tushirish
 $("btn-in").onclick = () => doMark("in");
 $("btn-out").onclick = () => doMark("out");
@@ -587,4 +693,5 @@ if (tg) {
 }
 tickClock();
 setInterval(tickClock, 1000);
-init();
+if (new URLSearchParams(location.search).get("sahifa") === "hisobot") initReport();
+else init();

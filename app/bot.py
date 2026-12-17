@@ -185,7 +185,12 @@ async def report_btn(message: Message) -> None:
     if not is_admin(message.from_user.id):
         return
     t = now()
-    await _send_report(message, t.year, t.month)
+    await message.answer(
+        f"📊 <b>{report.MONTHS[t.month]} {t.year}</b> — yo'qlama hisoboti\n\n"
+        "• <b>Hisobotni ochish</b> — doim eng so'nggi ma'lumot, o'zi yangilanib turadi\n"
+        "• <b>Excel fayl</b> — hozirgi holatdagi fayl",
+        reply_markup=kb.report_kb(t.year, t.month),
+    )
 
 
 @router.callback_query(F.data.startswith("rep:"))

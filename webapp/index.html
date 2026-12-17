@@ -7,7 +7,7 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <!-- Yuzni tanish kutubxonasi sahifani to'xtatmasdan, orqa fonda yuklanadi -->
   <link rel="preload" href="/vendor/face-api.js" as="script" />
-  <link rel="stylesheet" href="/static/style.css?v=5" />
+  <link rel="stylesheet" href="/static/style.css?v=6" />
 </head>
 <body class="mavzu-oddiy">
   <div id="app">
@@ -93,6 +93,27 @@
         <button id="btn-cancel" class="btn btn-ghost">Bekor qilish</button>
       </section>
 
+      <!-- Admin hisoboti (jonli) -->
+      <section id="s-report" class="screen report">
+        <div class="rep-head">
+          <button class="rep-nav" id="rep-prev" aria-label="Oldingi oy">‹</button>
+          <div class="rep-title">
+            <div id="rep-month">—</div>
+            <div class="rep-upd" id="rep-upd">Yuklanmoqda…</div>
+          </div>
+          <button class="rep-nav" id="rep-next" aria-label="Keyingi oy">›</button>
+        </div>
+        <div class="rep-sum">
+          <div><b id="sum-staff">—</b><span>xodim</span></div>
+          <div><b id="sum-today">—</b><span>bugun keldi</span></div>
+          <div><b id="sum-open">—</b><span>«Ketdim» yo'q</span></div>
+        </div>
+        <input id="rep-search" class="rep-search" type="search" placeholder="🔎 Ism bo'yicha qidirish" />
+        <ul class="rep-list" id="rep-list"></ul>
+        <button id="rep-excel" class="btn btn-primary">⬇️ Excel'ni chatga yuborish</button>
+        <p class="hint">Ro'yxat har 30 soniyada o'zi yangilanadi. Xodim ustiga bosing — kunlari ochiladi.</p>
+      </section>
+
       <!-- Natija / xabar -->
       <section id="s-message" class="screen msg">
         <div class="msg-ico" id="msg-icon">ℹ️</div>
@@ -104,6 +125,6 @@
     </main>
   </div>
   <canvas id="snap" hidden></canvas>
-  <script src="/static/app.js?v=5" defer></script>
+  <script src="/static/app.js?v=6" defer></script>
 </body>
 </html>

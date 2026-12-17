@@ -8,7 +8,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import config, db, keyboards, notify, roles, vendor
+from . import config, db, keyboards, notify, report, roles, vendor
 from .utils import (
     best_face_distance,
     face_distance,
@@ -202,6 +202,48 @@ async def mark(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "message": f"🏁 Ketdingiz: {time_s[:5]}. Xayr!", "time": time_s[:5]})
 
 
+# ---------- /api/hisobot: adminlar uchun jonli hisobot (Mini App) ----------
+def _oy(body) -> tuple[int, int]:
+    t = now()
+    try:
+        y, m = map(int, str(body.get("oy") or "").split("-"))
+        date(y, m, 1)
+        return y, m
+    except (ValueError, TypeError):
+        return t.year, t.month
+
+
+async def hisobot(request: web.Request) -> web.Response:
+    user, body = await _auth(request)
+    if not user:
+        return _err("Sahifa eskirdi — yopib, qayta oching", 401)
+    if not roles.is_admin(user["id"]):
+        return _err("Faqat adminlar uchun", 403)
+    y, m = _oy(body)
+    t = now()
+    xodimlar = report.month_stats(y, m, t.date())
+    return web.json_response({
+        "ok": True, "oy": f"{y:04d}-{m:02d}", "oy_nomi": f"{report.MONTHS[m]} {y}",
+        "joriy": (y, m) == (t.year, t.month), "vaqt": t.strftime("%H:%M:%S"), "bugun": t.date().isoformat(),
+        "mavzu": db.get_setting("mavzu", "oddiy"), "xodimlar": xodimlar,
+    })
+
+
+async def hisobot_excel(request: web.Request) -> web.Response:
+    user, body = await _auth(request)
+    if not user:
+        return _err("Sahifa eskirdi — yopib, qayta oching", 401)
+    if not roles.is_admin(user["id"]):
+        return _err("Faqat adminlar uchun", 403)
+    y, m = _oy(body)
+    data, fname = report.build_month(y, m, today=now().date())
+    sent = await notify.document_to_user(
+        user["id"], data, fname, caption=f"📄 {report.MONTHS[m]} {y} — yo'qlama hisoboti ({now().strftime('%H:%M')} holati)")
+    if not sent:
+        return _err("Fayl yuborilmadi. Botga /start yozib, qayta urining")
+    return web.json_response({"ok": True})
+
+
 # ---------- /api/export: ish haqi sayti uchun ----------
 async def export(request: web.Request) -> web.Response:
     """GET /api/export?dan=2026-12-01&gacha=2026-12-31   sarlavha: X-Kalit: <EXPORT_KALIT>"""
@@ -250,6 +292,8 @@ def build_app() -> web.Application:
     app.router.add_post("/api/enroll", enroll)
     app.router.add_post("/api/mark", mark)
     app.router.add_get("/api/export", export)
+    app.router.add_post("/api/hisobot", hisobot)
+    app.router.add_post("/api/hisobot/excel", hisobot_excel)
     app.router.add_get("/vendor/{name:.+}", vendor.serve)
     app.router.add_static("/static/", WEBAPP_DIR, show_index=False)
     return app
