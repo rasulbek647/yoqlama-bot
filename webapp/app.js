@@ -17,7 +17,7 @@ const MONTHS = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avg
 const MON_SHORT = ["yan", "fev", "mar", "apr", "may", "iyn", "iyl", "avg", "sen", "okt", "noy", "dek"];
 const WEEKDAYS = ["Yakshanba", "Dushanba", "Seshanba", "Chorshanba", "Payshanba", "Juma", "Shanba"];
 const WD_SHORT = ["Ya", "Du", "Se", "Ch", "Pa", "Ju", "Sh"];
-const HERO_COLOR = { oddiy: "#107d98", qish: "#12304f", yoz: "#f08c1a" };
+const HERO_COLOR = { oddiy: "#107d98", qish: "#0a1a2f", yoz: "#f08c1a" };
 
 const LOW_END = (navigator.hardwareConcurrency || 4) <= 4 || (navigator.deviceMemory || 4) <= 2;
 const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -73,12 +73,7 @@ function applyTheme(mavzu) {
   const m = ["qish", "yoz"].includes(mavzu) ? mavzu : "oddiy";
   document.body.classList.remove("mavzu-oddiy", "mavzu-qish", "mavzu-yoz");
   document.body.classList.add("mavzu-" + m);
-  const d = new Date();
-  const newYear = (d.getMonth() === 11 && d.getDate() >= 10) || (d.getMonth() === 0 && d.getDate() <= 14);
-  $("season").textContent = m === "qish" ? (newYear ? "🎄 Yangi yil muborak!" : "❄️ Qish fasli")
-    : m === "yoz" ? "☀️ Yoqimli yoz kunlari!" : "";
-  const g = $("garland");
-  if (m === "qish" && !g.childElementCount) g.innerHTML = "<i></i>".repeat(LOW_END ? 8 : 12);
+  $("season").textContent = m === "yoz" ? "☀️ Yoqimli yoz kunlari!" : "";
   try {
     if (tg && tg.isVersionAtLeast && tg.isVersionAtLeast("6.1")) tg.setHeaderColor(HERO_COLOR[m]);
   } catch (_) {}
@@ -86,37 +81,69 @@ function applyTheme(mavzu) {
   Snow.start();
 }
 
-// Yengil qor: faqat yuqori qismda, kamera ochilganda to'xtaydi
+// Qor: uch qatlam (uzoq — mayda va sekin, yaqin — katta, ba'zilari aylanuvchi qor parchasi).
+// Faqat yuqori qismda chiziladi, kamera ochilganda to'xtaydi, kuchsiz telefonlarda kamroq.
 const Snow = {
-  enabled: false, raf: 0, flakes: [], last: 0,
+  enabled: false, raf: 0, flakes: [], last: 0, w: 0, h: 0, dpr: 1,
   start() {
     if (!this.enabled || this.raf || document.hidden || document.body.classList.contains("cam-mode")) return;
     const c = $("snow"), hero = $("hero");
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    c.width = hero.clientWidth * dpr; c.height = hero.clientHeight * dpr;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.w = c.width = hero.clientWidth * this.dpr;
+    this.h = c.height = hero.clientHeight * this.dpr;
     const ctx = c.getContext("2d");
     if (!this.flakes.length) {
-      const n = LOW_END ? 16 : 32;
-      for (let i = 0; i < n; i++) this.flakes.push(this.mk(c, true));
+      const n = LOW_END ? 22 : 46;
+      for (let i = 0; i < n; i++) this.flakes.push(this.mk(true));
     }
     const step = (ts) => {
       this.raf = requestAnimationFrame(step);
-      if (ts - this.last < 33) return; // ~30 kadr/s yetarli
+      if (ts - this.last < 33) return; // ~30 kadr/s
       this.last = ts;
-      ctx.clearRect(0, 0, c.width, c.height);
-      ctx.fillStyle = "rgba(255,255,255,.85)";
+      const wind = Math.sin(ts / 3800) * 0.45 * this.dpr;
+      ctx.clearRect(0, 0, this.w, this.h);
       for (const f of this.flakes) {
-        f.y += f.v; f.x += Math.sin((f.y + f.p) / 30) * 0.35;
-        if (f.y > c.height + 4) Object.assign(f, this.mk(c, false));
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
+        f.y += f.v;
+        f.x += wind * f.z + Math.sin((f.y + f.p) / (26 * this.dpr)) * 0.4 * f.z;
+        f.a += f.spin;
+        if (f.y > this.h + 10) Object.assign(f, this.mk(false));
+        if (f.x > this.w + 10) f.x = -10; else if (f.x < -10) f.x = this.w + 10;
+        ctx.globalAlpha = f.o;
+        if (f.crystal) this.crystal(ctx, f); else {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fill();
+        }
       }
+      ctx.globalAlpha = 1;
     };
     this.raf = requestAnimationFrame(step);
   },
-  mk(c, anywhere) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    return { x: Math.random() * c.width, y: anywhere ? Math.random() * c.height : -4,
-      r: (0.8 + Math.random() * 1.8) * dpr, v: (0.35 + Math.random() * 0.7) * dpr, p: Math.random() * 100 };
+  mk(anywhere) {
+    const d = this.dpr, layer = Math.random();
+    const z = layer < 0.45 ? 0.5 : layer < 0.85 ? 0.8 : 1.15;   // uzoq / o'rta / yaqin
+    const crystal = z > 1 && Math.random() < (LOW_END ? 0.3 : 0.5);
+    return {
+      x: Math.random() * this.w, y: anywhere ? Math.random() * this.h : -8 * d,
+      z, crystal,
+      r: (crystal ? 3.2 + Math.random() * 2.2 : 0.7 + Math.random() * 1.4 * z) * d,
+      v: (0.25 + Math.random() * 0.45) * z * d,
+      o: z < 0.6 ? 0.45 : z < 1 ? 0.75 : 0.95,
+      p: Math.random() * 100, a: Math.random() * 6.283, spin: (Math.random() - 0.5) * 0.04,
+    };
+  },
+  crystal(ctx, f) {
+    ctx.save();
+    ctx.translate(f.x, f.y); ctx.rotate(f.a);
+    ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 0.9 * this.dpr; ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      ctx.moveTo(0, 0); ctx.lineTo(0, -f.r);
+      ctx.moveTo(0, -f.r * 0.55); ctx.lineTo(f.r * 0.28, -f.r * 0.8);
+      ctx.moveTo(0, -f.r * 0.55); ctx.lineTo(-f.r * 0.28, -f.r * 0.8);
+      ctx.rotate(Math.PI / 3);
+    }
+    ctx.stroke();
+    ctx.restore();
   },
   stop() { if (this.raf) cancelAnimationFrame(this.raf); this.raf = 0; },
 };
@@ -176,7 +203,9 @@ function renderMain() {
   $("out-sub").textContent = t.out ? `✓ ${t.out}` + (t.in ? " · qayta" : "") : t.in ? "Belgilash" : "Avval keling";
   $("chip").textContent = t.in ? (t.out ? `Bugun: ${t.in} → ${t.out}` : `Bugun keldingiz: ${t.in}`) : "Bugun hali belgilanmagan";
   $("radius-hint").textContent = `Yo'qlama filialdan ${ME.radius} m ichida qilinadi`;
-  renderHistory(ME.tarix || []);
+  const hasHistory = Array.isArray(ME.tarix);
+  $("history-card").hidden = !hasHistory;
+  if (hasHistory) renderHistory(ME.tarix);
   show("s-main");
 }
 

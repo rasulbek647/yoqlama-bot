@@ -15,7 +15,7 @@ BTN_BRANCHES = "🏢 Filiallar"
 BTN_ATTEND = "📍 Yo'qlama"
 BTN_ADMINS = "👑 Adminlar"
 BTN_THEME = "🎨 Mavzu"
-MAVZULAR = {"oddiy": "🏫 Oddiy", "qish": "❄️ Qish / Yangi yil", "yoz": "☀️ Yoz"}
+MAVZULAR = {"oddiy": "🏫 Oddiy", "qish": "❄️ Qish", "yoz": "☀️ Yoz"}
 
 
 def admin_menu(owner: bool = False) -> ReplyKeyboardMarkup:

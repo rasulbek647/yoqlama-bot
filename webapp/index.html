@@ -7,14 +7,17 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <!-- Yuzni tanish kutubxonasi sahifani to'xtatmasdan, orqa fonda yuklanadi -->
   <link rel="preload" href="/vendor/face-api.js" as="script" />
-  <link rel="stylesheet" href="/static/style.css?v=4" />
+  <link rel="stylesheet" href="/static/style.css?v=5" />
 </head>
 <body class="mavzu-oddiy">
   <div id="app">
     <!-- Yuqori qism: salom, soat, mavzu bezaklari -->
     <header class="hero" id="hero">
+      <div class="stars" aria-hidden="true"></div>
+      <div class="moon" aria-hidden="true"></div>
       <canvas id="snow" aria-hidden="true"></canvas>
-      <div class="garland" id="garland" aria-hidden="true"></div>
+      <div class="icicles" aria-hidden="true"></div>
+      <div class="drift" aria-hidden="true"></div>
       <div class="sun" aria-hidden="true"><span></span></div>
       <div class="hero-top">
         <div class="avatar" id="avatar">•</div>
@@ -51,7 +54,7 @@
           </button>
         </div>
         <div class="ready" id="ready"><span class="dot"></span><span id="ready-text">Yuzni tanish tayyorlanmoqda…</span></div>
-        <div class="card">
+        <div class="card" id="history-card" hidden>
           <div class="card-h">Oxirgi kunlar</div>
           <ul class="history" id="history"></ul>
         </div>
@@ -101,6 +104,6 @@
     </main>
   </div>
   <canvas id="snap" hidden></canvas>
-  <script src="/static/app.js?v=4" defer></script>
+  <script src="/static/app.js?v=5" defer></script>
 </body>
 </html>

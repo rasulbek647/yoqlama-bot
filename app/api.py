@@ -8,7 +8,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import config, db, keyboards, notify, vendor
+from . import config, db, keyboards, notify, roles, vendor
 from .utils import (
     best_face_distance,
     face_distance,
@@ -76,10 +76,11 @@ async def me(request: web.Request) -> web.Response:
             "in": rec["in_time"][:5] if rec and rec["in_time"] else None,
             "out": rec["out_time"][:5] if rec and rec["out_time"] else None,
         }
-        resp["tarix"] = [
-            {"sana": r["day"], "keldi": (r["in_time"] or "")[:5] or None, "ketdi": (r["out_time"] or "")[:5] or None}
-            for r in db.last_days(staff["id"], 7)
-        ]
+        if roles.is_admin(user["id"]):  # «Oxirgi kunlar» faqat adminlarga
+            resp["tarix"] = [
+                {"sana": r["day"], "keldi": (r["in_time"] or "")[:5] or None, "ketdi": (r["out_time"] or "")[:5] or None}
+                for r in db.last_days(staff["id"], 7)
+            ]
     return web.json_response(resp)
 
 

@@ -50,18 +50,49 @@ h2, h3 { margin: 6px 0; }
 .chip { display: inline-block; margin-top: 12px; background: rgba(255,255,255,.18); padding: 7px 12px;
   border-radius: 999px; font-size: 13px; font-weight: 600; }
 
-/* Yangi yil gulchambari */
-.garland { position: absolute; left: 0; right: 0; top: 0; height: 18px; display: none;
-  justify-content: space-around; z-index: 1; }
-.garland::before { content: ""; position: absolute; left: -5%; right: -5%; top: -22px; height: 34px;
-  border-bottom: 2px solid rgba(255,255,255,.35); border-radius: 0 0 50% 50%; }
-.garland i { width: 9px; height: 9px; border-radius: 50%; margin-top: 7px; background: #ffd54f;
-  box-shadow: 0 0 8px currentColor; color: #ffd54f; animation: twinkle 1.6s infinite ease-in-out; }
-.garland i:nth-child(3n+1) { background: #ff5a5f; color: #ff5a5f; animation-delay: .4s; }
-.garland i:nth-child(3n+2) { background: #5ad1ff; color: #5ad1ff; animation-delay: .8s; }
-@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-body.mavzu-qish .garland { display: flex; }
+/* ---------------- Qish ---------------- */
+.stars, .moon, .icicles, .drift { display: none; }
 body.mavzu-qish #snow { display: block; }
+body.mavzu-qish .hero { background: linear-gradient(165deg, #0a1a2f 0%, #12345a 55%, #1d5687 100%);
+  padding-top: 26px; padding-bottom: 46px; }
+body.mavzu-qish .hero::after { display: none; }
+/* yulduzlar */
+body.mavzu-qish .stars { display: block; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image:
+    radial-gradient(1.2px 1.2px at 12% 22%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 12%, #dbeaff 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 46% 30%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 63% 16%, #fff 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 72% 42%, #cfe3ff 50%, transparent 51%),
+    radial-gradient(1px 1px at 88% 58%, #fff 50%, transparent 51%),
+    radial-gradient(1.3px 1.3px at 35% 55%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 8% 64%, #dbeaff 50%, transparent 51%);
+  animation: stars 3.5s infinite ease-in-out; }
+@keyframes stars { 50% { opacity: .45; } }
+/* oy */
+body.mavzu-qish .moon { display: block; position: absolute; right: 22px; top: 26px; width: 46px; height: 46px;
+  border-radius: 50%; z-index: 0; background: radial-gradient(circle at 35% 35%, #ffffff, #dfe9f7 60%, #c9d8ee);
+  box-shadow: 0 0 22px 6px rgba(205, 225, 255, .45), 0 0 60px 20px rgba(120, 170, 230, .18); }
+body.mavzu-qish .moon::before, body.mavzu-qish .moon::after { content: ""; position: absolute; border-radius: 50%;
+  background: rgba(160, 182, 214, .35); }
+body.mavzu-qish .moon::before { width: 9px; height: 9px; left: 12px; top: 22px; }
+body.mavzu-qish .moon::after { width: 6px; height: 6px; left: 27px; top: 12px; }
+/* muz sumalaklari */
+body.mavzu-qish .icicles { display: block; position: absolute; left: 0; right: 0; top: 0; height: 18px; z-index: 1;
+  pointer-events: none; opacity: .9;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='18'%3E%3Cpath d='M0 0h60v3l-4 0-3 11-3-11h-6l-2 7-2-7h-8l-3 14-3-14h-6l-2 6-2-6h-8l-3 10-3-10H0z' fill='%23e6f3ff' fill-opacity='.85'/%3E%3C/svg%3E") repeat-x; }
+/* qor uyumi */
+body.mavzu-qish .drift { display: block; position: absolute; left: -2px; right: -2px; bottom: -1px; height: 40px; z-index: 1;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 40' preserveAspectRatio='none'%3E%3Cpath d='M0 22 C40 8 80 30 120 18 S200 4 240 20 S320 34 360 16 S400 14 400 14 V40 H0z' fill='%23cfe2f7'/%3E%3Cpath d='M0 28 C50 16 90 36 140 26 S220 14 270 28 S350 38 400 24 V40 H0z' fill='%23ffffff'/%3E%3C/svg%3E") no-repeat bottom / 100% 100%; }
+/* Keldim/Ketdim tugmalarida qor qalpoqcha */
+body.mavzu-qish .act { position: relative; overflow: visible; }
+body.mavzu-qish .act::before { content: ""; position: absolute; left: 4px; right: 4px; top: -9px; height: 22px;
+  pointer-events: none; filter: drop-shadow(0 2px 2px rgba(30, 70, 120, .22));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 22' preserveAspectRatio='none'%3E%3Cpath d='M2 13 C2 6 12 4 26 6 C40 1 58 3 70 6 C86 2 104 2 118 6 C134 1 152 3 164 6 C180 3 198 5 198 12 C198 15 194 16 190 15 C188 20 182 21 180 15 C160 16 140 16 122 16 C120 21 113 21 112 16 C90 17 66 17 46 16 C44 19 39 19 38 16 C26 16 14 16 8 15 C4 15 2 15 2 13z' fill='%23ffffff'/%3E%3C/svg%3E") no-repeat center / 100% 100%; }
+body.mavzu-qish .actions { margin-top: 6px; }
+body.mavzu-qish .ready .dot { background: #7cc6ff; }
+body.mavzu-qish .ready.ok .dot { background: #4fd1ff; }
 
 /* Yoz quyoshi */
 .sun { position: absolute; right: 18px; top: 16px; width: 64px; height: 64px; display: none; z-index: 1; }
