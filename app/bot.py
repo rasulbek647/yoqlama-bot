@@ -429,6 +429,12 @@ def _parse_time(text: str) -> str | None:
     return None
 
 
+def _kelajakda(day: str, hhmmss: str) -> bool:
+    """Bugungi kun uchun hali kelmagan vaqtmi?"""
+    t = now()
+    return day == t.strftime("%Y-%m-%d") and hhmmss[:5] > t.strftime("%H:%M")
+
+
 def _day_card(staff, day: str) -> tuple[str, bool]:
     rec = db.get_attendance(staff["id"], day)
     head = f"👤 <b>{html.escape(staff['full_name'])}</b>\n📅 {_fmt_day(day)}\n\n"
@@ -446,7 +452,8 @@ def _day_card(staff, day: str) -> tuple[str, bool]:
 
 async def _show_day(target: Message, staff, day: str, edit: bool) -> None:
     text, has = _day_card(staff, day)
-    markup = kb.edit_day_kb(staff["id"], day, has)
+    rec = db.get_attendance(staff["id"], day) if has else None
+    markup = kb.edit_day_kb(staff["id"], day, has, has_out=bool(rec and rec["out_time"]))
     if edit:
         await target.edit_text(text, reply_markup=markup)
     else:
@@ -547,6 +554,10 @@ async def edit_got_time(message: Message, state: FSMContext) -> None:
     data = await state.get_data()
     s = db.get_staff(data["staff_id"])
     day, field = data["day"], data["field"]
+    if _kelajakda(day, t):
+        await message.answer(f"Bu vaqt hali kelmagan (hozir {now().strftime('%H:%M')}). "
+                             "Ketdi vaqtini xodim ketgandan keyin kiriting yoki boshqa vaqt yozing:")
+        return
     rec = db.get_attendance(s["id"], day)
     if field == "out_time":
         if not rec or not rec["in_time"]:
@@ -589,6 +600,10 @@ async def edit_got_add(message: Message, state: FSMContext) -> None:
         await message.answer("Format noto'g'ri. Masalan: <code>08:30 18:00</code>")
         return
     t_in, t_out = times[0], (times[1] if len(times) == 2 else None)
+    data0 = await state.get_data()
+    if any(_kelajakda(data0["day"], x) for x in (t_in, t_out) if x):
+        await message.answer(f"Bu vaqt hali kelmagan (hozir {now().strftime('%H:%M')}). Qayta yozing:")
+        return
     if t_out and t_out <= t_in:
         await message.answer("Ketdi vaqti keldi vaqtidan keyin bo'lishi kerak. Qayta yozing:")
         return
@@ -604,6 +619,20 @@ async def edit_got_add(message: Message, state: FSMContext) -> None:
     db.admin_add_day(s["id"], day, t_in, t_out)
     await message.answer("✅ Qo'shildi.")
     await _show_day(message, s, day, edit=False)
+
+
+@router.callback_query(F.data.startswith("edoutx:"))
+async def edit_clear_out(cb: CallbackQuery) -> None:
+    if not can_edit(cb.from_user.id):
+        return
+    _, sid, day = cb.data.split(":")
+    s = db.get_staff(int(sid))
+    if not s:
+        await cb.answer("Topilmadi", show_alert=True)
+        return
+    db.admin_clear_out(s["id"], day)
+    await cb.answer("Ketdi vaqti o'chirildi — xodim «ishda»")
+    await _show_day(cb.message, s, day, edit=True)
 
 
 @router.callback_query(F.data.startswith("eddel:"))

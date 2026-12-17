@@ -274,6 +274,13 @@ def admin_add_day(staff_id: int, day: str, in_time: str, out_time: str | None) -
         )
 
 
+def admin_clear_out(staff_id: int, day: str) -> None:
+    """Ketdi vaqtini olib tashlaydi — xodim yana «ishda» bo'lib ko'rinadi."""
+    with tx() as c:
+        c.execute("UPDATE attendance SET out_time=NULL, out_branch=NULL, out_dist=NULL WHERE staff_id=? AND day=?",
+                  (staff_id, day))
+
+
 def admin_delete_day(staff_id: int, day: str) -> None:
     with tx() as c:
         c.execute("DELETE FROM attendance WHERE staff_id=? AND day=?", (staff_id, day))

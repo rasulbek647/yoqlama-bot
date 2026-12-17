@@ -121,13 +121,16 @@ def edit_days_kb(staff_id: int, days: list[tuple[str, str]]) -> InlineKeyboardMa
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def edit_day_kb(staff_id: int, day: str, has_record: bool) -> InlineKeyboardMarkup:
+def edit_day_kb(staff_id: int, day: str, has_record: bool, has_out: bool = False) -> InlineKeyboardMarkup:
     if has_record:
         rows = [
             [InlineKeyboardButton(text="🟢 Keldi vaqtini o'zgartirish", callback_data=f"edin:{staff_id}:{day}")],
             [InlineKeyboardButton(text="🔴 Ketdi vaqtini o'zgartirish", callback_data=f"edout:{staff_id}:{day}")],
-            [InlineKeyboardButton(text="🗑 Kunni o'chirish", callback_data=f"eddel:{staff_id}:{day}")],
         ]
+        if has_out:
+            rows.append([InlineKeyboardButton(text="❌ Ketdi vaqtini o'chirish (ishda)",
+                                              callback_data=f"edoutx:{staff_id}:{day}")])
+        rows.append([InlineKeyboardButton(text="🗑 Kunni o'chirish", callback_data=f"eddel:{staff_id}:{day}")])
     else:
         rows = [[InlineKeyboardButton(text="➕ Kun qo'shish", callback_data=f"edadd:{staff_id}:{day}")]]
     rows.append([InlineKeyboardButton(text="⬅️ Kunlar ro'yxati", callback_data=f"ed:{staff_id}")])
