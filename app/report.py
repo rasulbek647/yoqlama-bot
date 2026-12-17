@@ -28,6 +28,19 @@ def _hours(rec) -> float:
     return max(0.0, (t2 - t1).total_seconds() / 3600)
 
 
+def _freeze(ws, cell: str) -> None:
+    """Sarlavha va ustunni qotiradi. Tanlangan katak qotirilmagan qismda bo'lishi shart —
+    aks holda Excel oynani bo'lib, sarlavhani ikki marta ko'rsatadi."""
+    from openpyxl.utils.cell import coordinate_from_string
+    ws.freeze_panes = cell
+    col, row = coordinate_from_string(cell)
+    per_pane = {"topRight": f"{col}1", "bottomLeft": f"A{row}", "bottomRight": cell}
+    for sel in ws.sheet_view.selection:
+        c = per_pane.get(sel.pane, cell)
+        sel.activeCell = c
+        sel.sqref = c
+
+
 def _head(ws, row: int, values: list[str]) -> None:
     for i, v in enumerate(values, 1):
         c = ws.cell(row=row, column=i, value=v)
@@ -95,7 +108,7 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
     for col, w in zip("ABCDEFG", [5, 30, 16, 12, 12, 13, 14]):
         ws.column_dimensions[col].width = w
     ws.row_dimensions[3].height = 32
-    ws.freeze_panes = "C4"
+    _freeze(ws, "C4")
 
     # ---- 2-varaq: Kunlik (har katakda: keldi / ketdi) ----
     wd = wb.create_sheet("Kunlik")
@@ -125,7 +138,7 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
     wd.column_dimensions["A"].width = 28
     for j in range(2, len(days) + 2):
         wd.column_dimensions[get_column_letter(j)].width = 7
-    wd.freeze_panes = "B4"
+    _freeze(wd, "B4")
     legend = 5 + len(staff)
     wd.cell(row=legend, column=1, value="Keldi va ketdi").fill = CAME
     wd.cell(row=legend + 1, column=1, value="«Ketdim» bosilmagan").fill = NO_OUT
@@ -145,7 +158,7 @@ def build_month(year: int, month: int, today: date | None = None) -> tuple[bytes
         r += 1
     for col, w in zip("ABCDEF", [12, 30, 8, 8, 8, 22]):
         wl.column_dimensions[col].width = w
-    wl.freeze_panes = "A2"
+    _freeze(wl, "A2")
     wl.auto_filter.ref = f"A1:F{max(r - 1, 1)}"
 
     buf = BytesIO()
