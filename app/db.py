@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS attendance (
     out_dist    INTEGER,
     UNIQUE (staff_id, day)
 );
+CREATE TABLE IF NOT EXISTS settings (
+    key         TEXT PRIMARY KEY,
+    value       TEXT
+);
 CREATE TABLE IF NOT EXISTS admins (
     tg_id       INTEGER PRIMARY KEY,
     name        TEXT,
@@ -155,12 +159,32 @@ def get_faces(staff_id: int) -> list[list[float]]:
     return [json.loads(r["descriptor"]) for r in rows]
 
 
+def learn_face(staff_id: int, descriptor: list[float], keep_first: int = 4, cap: int = 10) -> None:
+    """Muvaffaqiyatli belgilashdagi yuz izini qo'shadi — vaqt o'tib (yorug'lik, soch, ko'zoynak)
+    tanish yaxshilanadi. Ro'yxatdan o'tishdagi birinchi izlar doim saqlanadi, qolganlari
+    eng eskisidan boshlab almashadi."""
+    with tx() as c:
+        c.execute("INSERT INTO faces(staff_id, descriptor) VALUES (?,?)", (staff_id, json.dumps(descriptor)))
+        ids = [r["id"] for r in c.execute("SELECT id FROM faces WHERE staff_id=? ORDER BY id", (staff_id,))]
+        if len(ids) > cap:
+            extra = ids[keep_first:][: len(ids) - cap]
+            c.executemany("DELETE FROM faces WHERE id=?", [(i,) for i in extra])
+
+
 def delete_faces(staff_id: int) -> None:
     with tx() as c:
         c.execute("DELETE FROM faces WHERE staff_id=?", (staff_id,))
 
 
 # ---------- Yo'qlama ----------
+def last_days(staff_id: int, limit: int = 7) -> list[sqlite3.Row]:
+    with tx() as c:
+        return c.execute(
+            "SELECT day, in_time, out_time FROM attendance WHERE staff_id=? ORDER BY day DESC LIMIT ?",
+            (staff_id, limit),
+        ).fetchall()
+
+
 def get_attendance(staff_id: int, day: str) -> sqlite3.Row | None:
     with tx() as c:
         return c.execute("SELECT * FROM attendance WHERE staff_id=? AND day=?", (staff_id, day)).fetchone()
@@ -297,3 +321,16 @@ def set_admin_can_edit(tg_id: int, name: str, value: bool, is_admin_row: bool) -
                ON CONFLICT(tg_id) DO UPDATE SET can_edit=excluded.can_edit""",
             (tg_id, name, 1 if is_admin_row else 0, 1 if value else 0),
         )
+
+
+# ---------- Sozlamalar ----------
+def get_setting(key: str, default: str = "") -> str:
+    with tx() as c:
+        row = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    return row["value"] if row and row["value"] is not None else default
+
+
+def set_setting(key: str, value: str) -> None:
+    with tx() as c:
+        c.execute("INSERT INTO settings(key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                  (key, value))

@@ -14,18 +14,20 @@ BTN_STAFF = "👥 Xodimlar"
 BTN_BRANCHES = "🏢 Filiallar"
 BTN_ATTEND = "📍 Yo'qlama"
 BTN_ADMINS = "👑 Adminlar"
+BTN_THEME = "🎨 Mavzu"
+MAVZULAR = {"oddiy": "🏫 Oddiy", "qish": "❄️ Qish / Yangi yil", "yoz": "☀️ Yoz"}
 
 
 def admin_menu(owner: bool = False) -> ReplyKeyboardMarkup:
-    last = [KeyboardButton(text=BTN_ATTEND)]
+    rows = [
+        [KeyboardButton(text=BTN_TODAY), KeyboardButton(text=BTN_REPORT)],
+        [KeyboardButton(text=BTN_STAFF), KeyboardButton(text=BTN_BRANCHES)],
+        [KeyboardButton(text=BTN_ATTEND)],
+    ]
     if owner:
-        last.append(KeyboardButton(text=BTN_ADMINS))
+        rows.append([KeyboardButton(text=BTN_ADMINS), KeyboardButton(text=BTN_THEME)])
     return ReplyKeyboardMarkup(
-        keyboard=[
-            [KeyboardButton(text=BTN_TODAY), KeyboardButton(text=BTN_REPORT)],
-            [KeyboardButton(text=BTN_STAFF), KeyboardButton(text=BTN_BRANCHES)],
-            last,
-        ],
+        keyboard=rows,
         resize_keyboard=True,
     )
 
@@ -158,3 +160,10 @@ def pick_staff_kb(staff_rows) -> InlineKeyboardMarkup:
     rows = [[InlineKeyboardButton(text=s["full_name"], callback_data=f"adm+:{s['tg_id']}")] for s in staff_rows]
     rows.append([InlineKeyboardButton(text="⬅️ Orqaga", callback_data="admlist")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def theme_kb(current: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text=("✅ " if key == current else "") + label, callback_data=f"mavzu:{key}")]
+        for key, label in MAVZULAR.items()
+    ])

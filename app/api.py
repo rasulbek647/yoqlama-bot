@@ -8,7 +8,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from . import config, db, keyboards, notify
+from . import config, db, keyboards, notify, vendor
 from .utils import (
     best_face_distance,
     face_distance,
@@ -68,7 +68,7 @@ async def me(request: web.Request) -> web.Response:
         return _err("Telegram orqali oching", 401)
     staff = db.get_staff_by_tg(user["id"])
     state = _staff_state(staff)
-    resp = {"ok": True, "state": state, "radius": config.RADIUS_M}
+    resp = {"ok": True, "state": state, "radius": config.RADIUS_M, "mavzu": db.get_setting("mavzu", "oddiy")}
     if staff:
         resp["name"] = staff["full_name"]
         rec = db.get_attendance(staff["id"], now().strftime("%Y-%m-%d"))
@@ -76,6 +76,10 @@ async def me(request: web.Request) -> web.Response:
             "in": rec["in_time"][:5] if rec and rec["in_time"] else None,
             "out": rec["out_time"][:5] if rec and rec["out_time"] else None,
         }
+        resp["tarix"] = [
+            {"sana": r["day"], "keldi": (r["in_time"] or "")[:5] or None, "ketdi": (r["out_time"] or "")[:5] or None}
+            for r in db.last_days(staff["id"], 7)
+        ]
     return web.json_response(resp)
 
 
@@ -132,11 +136,16 @@ async def mark(request: web.Request) -> web.Response:
     if kind not in ("in", "out"):
         return _err("Noto'g'ri so'rov")
 
-    # 1) Yuz
-    desc = body.get("descriptor")
-    if not valid_descriptor(desc):
+    # 1) Yuz — bir nechta kadr keladi, eng yaxshi moslik olinadi
+    probes = body.get("descriptors")
+    if not isinstance(probes, list):
+        probes = [body.get("descriptor")]
+    probes = [d for d in probes[:6] if valid_descriptor(d)]
+    if not probes:
         return _err("Yuz aniqlanmadi, qaytadan urinib ko'ring")
-    dist_face = best_face_distance(desc, db.get_faces(staff["id"]))
+    known = db.get_faces(staff["id"])
+    scored = sorted((best_face_distance(d, known), i) for i, d in enumerate(probes))
+    dist_face, best_i = scored[0]
     if dist_face > config.FACE_THRESHOLD:
         log.info("Yuz mos emas: staff=%s dist=%.3f", staff["id"], dist_face)
         return _err("❌ Yuz mos kelmadi. Yorug' joyda, kameraga to'g'ri qarab qaytadan urining")
@@ -158,6 +167,13 @@ async def mark(request: web.Request) -> web.Response:
             f"📍 Siz eng yaqin filialdan ({branch['name']}) {int(dist_m)} m uzoqdasiz. "
             f"Yo'qlama faqat {config.RADIUS_M} m ichida qilinadi"
         )
+
+    # Yaxshi moslik bo'lsa, shu izni namunalarga qo'shamiz (keyingi safar tanish osonlashadi)
+    if dist_face <= config.FACE_THRESHOLD * 0.85:
+        try:
+            db.learn_face(staff["id"], probes[best_i])
+        except Exception:
+            log.exception("learn_face")
 
     # 3) Yozish
     t = now()
@@ -233,5 +249,6 @@ def build_app() -> web.Application:
     app.router.add_post("/api/enroll", enroll)
     app.router.add_post("/api/mark", mark)
     app.router.add_get("/api/export", export)
+    app.router.add_get("/vendor/{name:.+}", vendor.serve)
     app.router.add_static("/static/", WEBAPP_DIR, show_index=False)
     return app

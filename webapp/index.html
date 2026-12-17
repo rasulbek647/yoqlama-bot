@@ -2,68 +2,105 @@
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Yo'qlama</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1/dist/face-api.js"></script>
-  <link rel="stylesheet" href="/static/style.css?v=1" />
+  <!-- Yuzni tanish kutubxonasi sahifani to'xtatmasdan, orqa fonda yuklanadi -->
+  <link rel="preload" href="/vendor/face-api.js" as="script" />
+  <link rel="stylesheet" href="/static/style.css?v=4" />
 </head>
-<body>
-  <main id="app">
-    <!-- Yuklanish -->
-    <section id="s-loading" class="screen active">
-      <div class="spinner"></div>
-      <p class="muted">Yuklanmoqda...</p>
-    </section>
-
-    <!-- Xabar (xato / kutish / natija) -->
-    <section id="s-message" class="screen">
-      <div id="msg-icon" class="big-icon">ℹ️</div>
-      <h2 id="msg-title"></h2>
-      <p id="msg-text" class="muted"></p>
-      <button id="msg-btn" class="btn" hidden></button>
-    </section>
-
-    <!-- Asosiy: Keldim / Ketdim -->
-    <section id="s-main" class="screen">
-      <p class="muted" id="hello"></p>
+<body class="mavzu-oddiy">
+  <div id="app">
+    <!-- Yuqori qism: salom, soat, mavzu bezaklari -->
+    <header class="hero" id="hero">
+      <canvas id="snow" aria-hidden="true"></canvas>
+      <div class="garland" id="garland" aria-hidden="true"></div>
+      <div class="sun" aria-hidden="true"><span></span></div>
+      <div class="hero-top">
+        <div class="avatar" id="avatar">•</div>
+        <div class="who">
+          <div class="greet" id="greet">Salom!</div>
+          <div class="date" id="date"></div>
+        </div>
+      </div>
       <div class="clock" id="clock">--:--</div>
-      <p class="muted" id="date"></p>
-      <div class="today">
-        <div><span class="muted">Keldi</span><b id="t-in">—</b></div>
-        <div><span class="muted">Ketdi</span><b id="t-out">—</b></div>
-      </div>
-      <button id="btn-in" class="btn btn-big btn-green">✅ Keldim</button>
-      <button id="btn-out" class="btn btn-big btn-red">🏁 Ketdim</button>
-      <p class="hint" id="radius-hint"></p>
-    </section>
+      <div class="season" id="season"></div>
+      <div class="chip" id="chip">Yuklanmoqda…</div>
+    </header>
 
-    <!-- Yuzni ro'yxatdan o'tkazish -->
-    <section id="s-enroll" class="screen">
-      <div class="big-icon">🙂</div>
-      <h2>Yuzni ro'yxatdan o'tkazish</h2>
-      <ul class="tips">
-        <li>Yorug' joyda turing, orqangizda yorug' deraza bo'lmasin</li>
-        <li>Ko'zoynak va bosh kiyimni yechib turing</li>
-        <li>Telefonni yuzingiz ro'parasida ushlang</li>
-        <li>So'ralganda boshingizni sekin bir tomonga burib, qaytaring</li>
-      </ul>
-      <button id="btn-enroll" class="btn btn-big btn-green">📸 Boshlash</button>
-    </section>
+    <main>
+      <!-- Yuklanish -->
+      <section id="s-loading" class="screen active">
+        <div class="skeleton big"></div>
+        <div class="skeleton"></div>
+        <div class="skeleton"></div>
+      </section>
 
-    <!-- Kamera -->
-    <section id="s-camera" class="screen">
-      <div class="cam-wrap">
-        <video id="video" autoplay playsinline muted></video>
-        <div id="ring" class="ring"></div>
-      </div>
-      <h3 id="cam-step">Kamera ochilmoqda...</h3>
-      <div class="progress"><div id="cam-progress"></div></div>
-      <p class="muted" id="cam-sub"></p>
-      <button id="btn-cancel" class="btn btn-ghost">Bekor qilish</button>
-    </section>
-  </main>
+      <!-- Asosiy: Keldim / Ketdim -->
+      <section id="s-main" class="screen">
+        <div class="actions">
+          <button id="btn-in" class="act act-in">
+            <span class="act-ico">✅</span>
+            <span class="act-lbl">Keldim</span>
+            <span class="act-sub" id="in-sub">Belgilash</span>
+          </button>
+          <button id="btn-out" class="act act-out">
+            <span class="act-ico">🏁</span>
+            <span class="act-lbl">Ketdim</span>
+            <span class="act-sub" id="out-sub">—</span>
+          </button>
+        </div>
+        <div class="ready" id="ready"><span class="dot"></span><span id="ready-text">Yuzni tanish tayyorlanmoqda…</span></div>
+        <div class="card">
+          <div class="card-h">Oxirgi kunlar</div>
+          <ul class="history" id="history"></ul>
+        </div>
+        <p class="hint" id="radius-hint"></p>
+      </section>
+
+      <!-- Yuzni ro'yxatdan o'tkazish -->
+      <section id="s-enroll" class="screen">
+        <div class="card center">
+          <div class="big-ico">🙂</div>
+          <h2>Yuzni ro'yxatdan o'tkazish</h2>
+          <ul class="tips">
+            <li>Yorug' joyda turing, orqangizda yorug' deraza bo'lmasin</li>
+            <li>Ko'zoynak va bosh kiyimni yechib turing</li>
+            <li>Telefonni yuzingiz ro'parasida ushlang</li>
+            <li>So'ralganda boshingizni sekin bir tomonga burib, qaytaring</li>
+          </ul>
+          <button id="btn-enroll" class="btn btn-primary">📸 Boshlash</button>
+        </div>
+      </section>
+
+      <!-- Kamera -->
+      <section id="s-camera" class="screen camera">
+        <div class="cam-wrap">
+          <video id="video" autoplay playsinline muted></video>
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="57" />
+            <circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="57" />
+          </svg>
+        </div>
+        <h3 id="cam-step">Kamera ochilmoqda…</h3>
+        <p class="muted" id="cam-sub"></p>
+        <div class="steps">
+          <span id="st1">Qarang</span><span id="st2">Buring</span><span id="st3">Tayyor</span>
+        </div>
+        <button id="btn-cancel" class="btn btn-ghost">Bekor qilish</button>
+      </section>
+
+      <!-- Natija / xabar -->
+      <section id="s-message" class="screen msg">
+        <div class="msg-ico" id="msg-icon">ℹ️</div>
+        <h2 id="msg-title"></h2>
+        <p class="muted" id="msg-text"></p>
+        <button id="msg-btn" class="btn btn-primary" hidden></button>
+        <button id="msg-btn2" class="btn btn-ghost" hidden></button>
+      </section>
+    </main>
+  </div>
   <canvas id="snap" hidden></canvas>
-  <script src="/static/app.js?v=3"></script>
+  <script src="/static/app.js?v=4" defer></script>
 </body>
 </html>

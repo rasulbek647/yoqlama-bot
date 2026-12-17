@@ -5,7 +5,7 @@ import logging
 from aiogram.types import BotCommand, MenuButtonWebApp, WebAppInfo
 from aiohttp import web
 
-from app import config, db
+from app import config, db, vendor
 from app.api import build_app
 from app.bot import router
 from app.loader import bot, dp
@@ -25,6 +25,7 @@ async def main() -> None:
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", config.PORT).start()
     log.info("Mini App serveri %s portda ishga tushdi", config.PORT)
+    vendor.start_download()  # yuz modellarini serverga bir marta yuklab olish
 
     # 2) Bot sozlamalari: chap pastdagi menyu tugmasi Mini App'ni ochadi
     await bot.set_my_commands([BotCommand(command="start", description="Boshlash")])

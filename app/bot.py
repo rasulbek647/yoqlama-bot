@@ -774,6 +774,39 @@ async def admin_remove(cb: CallbackQuery) -> None:
 
 
 # =====================================================================
+#  Bosh admin: Mini App mavzusi (Qish / Yoz / Oddiy)
+# =====================================================================
+@router.message(F.text == kb.BTN_THEME)
+async def theme_menu(message: Message) -> None:
+    if not is_owner(message.from_user.id):
+        return
+    cur = db.get_setting("mavzu", "oddiy")
+    await message.answer(
+        f"🎨 <b>Mini App mavzusi</b>\nHozir: {kb.MAVZULAR.get(cur, cur)}\n\n"
+        "Tanlang — xodimlar Mini App'ni keyingi ochishida yangi ko'rinishni ko'radi.",
+        reply_markup=kb.theme_kb(cur),
+    )
+
+
+@router.callback_query(F.data.startswith("mavzu:"))
+async def theme_set(cb: CallbackQuery) -> None:
+    if not is_owner(cb.from_user.id):
+        await cb.answer("Faqat bosh admin uchun", show_alert=True)
+        return
+    key = cb.data.split(":", 1)[1]
+    if key not in kb.MAVZULAR:
+        await cb.answer()
+        return
+    db.set_setting("mavzu", key)
+    await cb.message.edit_text(
+        f"🎨 <b>Mini App mavzusi</b>\nHozir: {kb.MAVZULAR[key]}\n\n"
+        "Tanlang — xodimlar Mini App'ni keyingi ochishida yangi ko'rinishni ko'radi.",
+        reply_markup=kb.theme_kb(key),
+    )
+    await cb.answer("Saqlandi: " + kb.MAVZULAR[key])
+
+
+# =====================================================================
 #  Admin: filiallar
 # =====================================================================
 def _branches_text() -> str:
